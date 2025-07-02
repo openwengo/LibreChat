@@ -23,6 +23,8 @@ const { createOAuthHandler } = require('~/server/controllers/auth/oauth');
 const { findBalanceByUser, upsertBalanceFields } = require('~/models');
 const { getAppConfig } = require('~/server/services/Config');
 const backgroundSignIn = require('~/server/services/BackgroundSignIn');
+const verifyGoogleGroupMembership = require('~/server/middleware/checkGoogleGroup');
+const { getGoogleScopes } = require('~/strategies/googleGroup');
 
 const setBalanceConfig = createSetBalanceConfig({
   getAppConfig,
@@ -65,7 +67,7 @@ router.get(
   '/google',
   requirePreAuthTenantContext,
   passport.authenticate('google', {
-    scope: ['openid', 'profile', 'email'],
+    scope: getGoogleScopes(),
     session: false,
   }),
 );
@@ -76,8 +78,9 @@ router.get(
   passport.authenticate('google', {
     failureRedirect: `${domains.client}/oauth/error`,
     session: false,
-    scope: ['openid', 'profile', 'email'],
+    scope: getGoogleScopes(),
   }),
+  verifyGoogleGroupMembership,
   setBalanceConfig,
   checkDomainAllowed,
   oauthHandler,

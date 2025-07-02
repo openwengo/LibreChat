@@ -14,6 +14,17 @@ const getProfileDetails = ({ profile }) => ({
 const googleLogin = socialLogin('google', getProfileDetails);
 const googleAdminLogin = socialLogin('google', getProfileDetails, { existingUsersOnly: true });
 
+const withAccessTokenAuthInfo =
+  (loginHandler) => (accessToken, refreshToken, params, profile, cb) => {
+    return loginHandler(accessToken, refreshToken, params, profile, (err, user, info) => {
+      if (err || !user) {
+        return cb(err, user, info);
+      }
+
+      return cb(null, user, { ...info, accessToken });
+    });
+  };
+
 const getGoogleConfig = (callbackURL) => ({
   clientID: process.env.GOOGLE_CLIENT_ID,
   clientSecret: process.env.GOOGLE_CLIENT_SECRET,
@@ -28,7 +39,7 @@ const googleStrategy = (stateOptions) =>
       ...getGoogleConfig(`${process.env.DOMAIN_SERVER}${process.env.GOOGLE_CALLBACK_URL}`),
       store: createOAuthStateStore({ ...stateOptions, provider: 'google' }),
     },
-    googleLogin,
+    withAccessTokenAuthInfo(googleLogin),
   );
 
 const googleAdminStrategy = () =>
