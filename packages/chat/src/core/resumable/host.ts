@@ -16,6 +16,7 @@ import type {
   TTokenUsageEvent,
   TContextUsageEvent,
   TSteerUpdatedEvent,
+  ElicitationState,
 } from 'librechat-data-provider';
 import type { GenerationProtocolVersion } from '../protocol';
 import type { DetachedRun, RunEnd } from '../steer/types';
@@ -361,6 +362,15 @@ export interface ResumableUsage {
   resetLive?: (submission: TSubmission) => void;
 }
 
+/**
+ * An MCP server asking the reader for structured input mid tool call, and the end of that
+ * request (answered, cancelled, or abandoned by the call). The host shows and removes the form.
+ */
+export interface ResumableElicitations {
+  open: (elicitation: ElicitationState) => void;
+  close: (elicitationId: string) => void;
+}
+
 /** The pane's message list. */
 export interface ResumableMessages {
   get: () => TMessage[] | undefined;
@@ -376,6 +386,8 @@ export interface ResumableHost extends SubscriptionHost {
   events: ResumableEvents;
   messages: ResumableMessages;
   usage: ResumableUsage;
+  /** Optional: a host without elicitation forms drops these frames. */
+  elicitations?: ResumableElicitations;
   /** The stream side of the app's transport, bound to the signed-in user. */
   stream: ChatTransport;
   /** POSTs a turn to the resumable generation route; resolves to the start response. */

@@ -1,5 +1,5 @@
-import { dataService, QueryKeys, ResourceType } from 'librechat-data-provider';
 import { useMutation, useQueryClient, UseMutationResult } from '@tanstack/react-query';
+import { dataService, QueryKeys, MutationKeys, ResourceType } from 'librechat-data-provider';
 import type * as t from 'librechat-data-provider';
 
 /**
@@ -142,3 +142,14 @@ export const useDeleteMCPServerMutation = (options?: {
     },
   });
 };
+
+/** Answers an MCP server's elicitation on behalf of the user it was shown to. */
+export const useRespondToElicitationMutation = (): UseMutationResult<
+  { success: boolean; message: string },
+  Error,
+  { elicitationId: string; response: t.ElicitationResponse }
+> =>
+  useMutation([MutationKeys.respondToElicitation], {
+    mutationFn: ({ elicitationId, response }) =>
+      dataService.respondToElicitation(elicitationId, response),
+  });

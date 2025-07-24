@@ -11,6 +11,7 @@ export * from './themes';
 export * from './langchain';
 export * from './filters';
 export * from './tokenStore';
+export * from './types/mcp';
 export * from './file-config';
 export * from './imageEdit';
 export * from './resolve-llm-delivery-path';

@@ -23,6 +23,7 @@ import type {
 } from 'undici';
 import type { StdioServerParameters } from '@modelcontextprotocol/client/stdio';
 import type { TMCPAppOperationLimits } from 'librechat-data-provider';
+import type { MCPElicitationHandler, MCPElicitationTarget } from './elicitation';
 import type { MCPMethod, MCPRequest, MCPResult } from './requests';
 import type { MCPClientCapabilityProfile } from './capabilities';
 import type { MCPRequestScopeRunner } from './signal';
@@ -79,6 +80,7 @@ import {
 } from './apps/budget';
 import { MCP_APPS_CAPABILITY_PROFILE, STANDARD_MCP_CAPABILITY_PROFILE } from './capabilities';
 import { projectMCPAppRuntimeTarget, type MCPAppRuntimeTarget } from './apps/binding';
+import { CANCELLED_ELICITATION, selectElicitationTarget } from './elicitation';
 import { readHeaderParameters, toParameterHeaders } from './parameters';
 import { assertToolApprovalTransportEpoch } from '~/tools/approval';
 import { isStdioOptions, readProgramParameters } from './program';
@@ -86,6 +88,7 @@ import { reserveMCPToolsChangedRevision } from './toolsChanged';
 import { RESULTS, NEW_RESULTS, isToolCall } from './requests';
 import { DispatchedWebSocketTransport } from './websocket';
 import { isOAuthServer, isToolAllowed } from './utils';
+import { ElicitationCreateRequestSchema } from './zod';
 import { DEFAULT_MAX_TOOL_TIMEOUT } from './deadline';
 import { normalizeExpiresAt } from '~/flow/manager';
 import { runOutsideTracing } from '~/utils/tracing';
@@ -1244,6 +1247,8 @@ export class MCPConnection extends EventEmitter {
   /** Set once per transport, so an SSE stream that keeps failing to open warns only once. */
   private reportedSseOpenFailure = false;
   private agents: Dispatcher[] = [];
+  /** Tool calls in flight on this connection that can show an elicitation to their user. */
+  private readonly elicitationTargets = new Map<symbol, MCPElicitationTarget>();
   private readonly userId?: string;
   private lastConnectionCheckAt: number = 0;
   private lastConnectionCheckError?: unknown;
@@ -1463,7 +1468,11 @@ export class MCPConnection extends EventEmitter {
         version: '1.2.3',
       },
       {
-        capabilities,
+        /**
+         * The questions of a server on the newest revision arrive inside a tool's result, which no
+         * form here can answer yet, so a server that is asked for it is told of no such form.
+         */
+        capabilities: this.asksRevision ? capabilities : { ...capabilities, elicitation: {} },
         /** Only a person may answer a question of the server, never the client by itself. */
         inputRequired: { autoFulfill: false },
         ...(this.asksRevision && {
@@ -2235,6 +2244,7 @@ export class MCPConnection extends EventEmitter {
 
     this.subscribeToResources();
     this.subscribeToToolListChanges();
+    this.subscribeToElicitations();
   }
 
   private async handleReconnection(): Promise<void> {
@@ -2314,6 +2324,32 @@ export class MCPConnection extends EventEmitter {
     this.client.setNotificationHandler('notifications/resources/list_changed', async () => {
       this.emit('resourcesChanged');
     });
+  }
+
+  /**
+   * Routes a server's `elicitation/create` request to the tool call waiting on it (see
+   * `registerElicitationTarget`); with no single interactive caller, it is cancelled.
+   */
+  private subscribeToElicitations(): void {
+    if (this.asksRevision) {
+      return;
+    }
+    this.client.setRequestHandler(
+      'elicitation/create',
+      { params: ElicitationCreateRequestSchema },
+      async (request, { mcpReq }) => {
+        const target = selectElicitationTarget([...this.elicitationTargets.values()]);
+        if (!target) {
+          logger.warn(
+            `${this.getLogPrefix()} Cancelled an elicitation request without a single interactive caller`,
+            { waitingCalls: this.elicitationTargets.size },
+          );
+        }
+        return {
+          ...(target ? await target.handle(request, mcpReq.signal) : CANCELLED_ELICITATION),
+        };
+      },
+    );
   }
 
   /**
@@ -3782,5 +3818,22 @@ export class MCPConnection extends EventEmitter {
     }
 
     return false;
+  }
+
+  /**
+   * Lets one tool call answer elicitations while it is in flight. The returned release cancels any
+   * elicitation still waiting on that call, so a finished call never leaves a form open.
+   */
+  registerElicitationTarget(userId: string | undefined, handle: MCPElicitationHandler): () => void {
+    const key = Symbol('elicitationTarget');
+    const lifetime = new AbortController();
+    this.elicitationTargets.set(key, {
+      userId,
+      handle: (request, signal) => handle(request, AbortSignal.any([signal, lifetime.signal])),
+    });
+    return () => {
+      this.elicitationTargets.delete(key);
+      lifetime.abort();
+    };
   }
 }

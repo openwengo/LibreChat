@@ -41,6 +41,7 @@ export * from './mcp/oauth/routes';
 export { limitExchanges } from './mcp/oauth/exchange';
 export * from './mcp/auth';
 export * from './mcp/zod';
+export * from './mcp/elicitation';
 export * from './mcp/errors';
 export * from './mcp/audit';
 export * from './mcp/loading';

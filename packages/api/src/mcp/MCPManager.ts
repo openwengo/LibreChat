@@ -39,6 +39,7 @@ import type { ScheduledMCPBearerInvocation } from '~/schedules/bearer';
 import type { MCPAppAgent, MCPAppScopeCheck } from './apps/scope';
 import type { MCPClientCapabilityProfile } from './capabilities';
 import type { AuthIdentityContext } from '~/utils/identity';
+import type { MCPElicitationHandler } from './elicitation';
 import type { ExchangedTokens } from './oauth/exchange';
 import type { GraphTokenResolver } from '~/utils/graph';
 import type { FlowStateManager } from '~/flow/manager';
@@ -1853,6 +1854,7 @@ export class MCPManager extends UserConnectionManager {
     unattended,
     agent,
     findPluginAuthsByKeys,
+    elicitation,
   }: {
     turnUsage?: TurnUsage;
     /** The agent running the tool; it limits an App opened by someone who only has the agent. */
@@ -1900,6 +1902,8 @@ export class MCPManager extends UserConnectionManager {
     reserveMCPFileDestination?: MCPFileDestinationResolver;
     /** Sandbox directory advertised to the model for transferred files (defaults to `/mnt/data`). */
     sandboxDirectory?: string;
+    /** Shows the server's elicitations for this call to its user; absent for headless callers. */
+    elicitation?: MCPElicitationHandler;
   }): Promise<t.FormattedToolResponse> {
     if (scheduledBearerInvocation) requestScopedConnections = scheduledBearerInvocation.context;
     const userId = user?.id;
@@ -1925,6 +1929,7 @@ export class MCPManager extends UserConnectionManager {
       let deferredDisposalHeld = false;
       let attachSharedOAuthHandler: ((relay: OAuthLifecycleRelay) => () => void) | undefined;
       let disposeAfterCall = false;
+      let releaseElicitation: (() => void) | undefined;
       const retainConnectionLease = () => {
         if (!connection || connectionRetained) {
           return;
@@ -2225,6 +2230,9 @@ export class MCPManager extends UserConnectionManager {
         }
 
         connection.setRequestHeaders(resolvedHeaders);
+        releaseElicitation = elicitation
+          ? connection.registerElicitationTarget?.(userId, elicitation)
+          : undefined;
 
         const checkedCredentialSetId = connection.getOAuthCredentialSetId?.();
         const connectionIsActive = await connection.isConnected(options?.signal);
@@ -2712,6 +2720,7 @@ export class MCPManager extends UserConnectionManager {
         // Rethrowing allows the caller (createMCPTool) to handle the final user message
         throw error;
       } finally {
+        releaseElicitation?.();
         await releaseConnectionLease();
         // Ephemeral connections are never stored in userConnections, so disposing
         // is the only cleanup needed; removing the map entry here could orphan a

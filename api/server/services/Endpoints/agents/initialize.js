@@ -29,6 +29,8 @@ const {
   hasEntityEmbeddings,
   prepareChatRun,
   runUnderGrant,
+  getMCPRequestContext,
+  markHeadlessElicitations,
 } = require('@librechat/api');
 const { CacheKeys, EModelEndpoint, isEphemeralAgentId } = require('librechat-data-provider');
 const {
@@ -590,12 +592,14 @@ function createInitializeClient(dependencies = {}) {
     registerSettlement: (input) =>
       require('~/server/services/Schedules').registerMCPSettlement(input),
   };
-  return async (params) =>
-    runUnderGrant(
+  return async (params) => {
+    markHeadlessElicitations(getMCPRequestContext(params.req), params.executionContext);
+    return runUnderGrant(
       { ...params, restoredJob: params.scheduleJobIdentity },
       grantDeps,
       (upstreamTokenProviderResolver) => initialize({ ...params, upstreamTokenProviderResolver }),
     );
+  };
 }
 
 const initializeClient = createInitializeClient();

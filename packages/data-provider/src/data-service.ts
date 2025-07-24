@@ -163,6 +163,7 @@ import * as q from './types/queries';
 import * as sk from './types/skills';
 import * as f from './types/files';
 import * as config from './config';
+import * as mc from './types/mcp';
 import request from './request';
 import * as s from './schemas';
 import * as r from './roles';
@@ -3450,4 +3451,11 @@ export function previewListingVersion(
   payload: TPublishVersionRequest,
 ): Promise<TPublishPreview> {
   return request.post(endpoints.listingVersions(listingId), { ...payload, dryRun: true });
+}
+
+export function respondToElicitation(
+  elicitationId: string,
+  response: mc.ElicitationResponse,
+): Promise<{ success: boolean; message: string }> {
+  return request.post(endpoints.mcpElicitationRespond(elicitationId), response);
 }

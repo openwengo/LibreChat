@@ -1,4 +1,6 @@
 import type {
+  ChatElicitationClosedFrame,
+  ChatElicitationFrame,
   ChatCreatedTurn,
   TPromotedSteer,
   TPendingSteer,
@@ -75,4 +77,7 @@ export type FinalEvent = {
   error?: { message: string };
 };
 
-export type ServerSentEvent = StreamEvent | CreatedEvent | FinalEvent;
+/** Live-only MCP elicitation frames: published to attached subscribers, never persisted for replay. */
+export type ElicitationEvent = ChatElicitationFrame | ChatElicitationClosedFrame;
+
+export type ServerSentEvent = StreamEvent | CreatedEvent | FinalEvent | ElicitationEvent;

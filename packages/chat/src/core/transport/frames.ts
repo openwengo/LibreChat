@@ -13,6 +13,8 @@ import type {
   ChatEventFrame,
   ChatFinalFrame,
   ChatCreatedFrame,
+  ChatElicitationFrame,
+  ChatElicitationClosedFrame,
 } from 'librechat-data-provider';
 
 /** The keys the server discriminates frames by, in the order they are checked. */
@@ -21,6 +23,8 @@ type FrameKeys = {
   created?: unknown;
   event?: unknown;
   sync?: unknown;
+  /** An MCP elicitation frame's kind: `elicitation_created` or `elicitation_closed`. */
+  type?: unknown;
   message?: unknown;
   ready?: unknown;
 };
@@ -72,6 +76,16 @@ export function normalizeFrame(frame: ChatFrame): ChatEvent | undefined {
   }
   if (keys.sync != null) {
     return { type: 'sync', data: frame as ChatSyncFrame };
+  }
+  /** Checked before text: these frames carry a `type` but are not message content. */
+  if (keys.type === 'elicitation_created') {
+    return { type: 'elicitation', data: (frame as ChatElicitationFrame).elicitationData };
+  }
+  if (keys.type === 'elicitation_closed') {
+    return {
+      type: 'elicitation_closed',
+      data: { id: (frame as ChatElicitationClosedFrame).elicitationId },
+    };
   }
   if (keys.message != null) {
     return { type: 'text', data: frame as ChatTextFrame };

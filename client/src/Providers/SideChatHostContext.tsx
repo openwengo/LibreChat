@@ -29,6 +29,7 @@ import { stagedForHandoff, handedComposerFilesFamily } from '~/store/handoff';
 import useNavigateToConvo from '~/hooks/Conversations/useNavigateToConvo';
 import useAttachmentHandler from '~/hooks/SSE/useAttachmentHandler';
 import { addActiveJob, removeActiveJob } from '~/hooks/SSE/cache';
+import { useElicitationHost } from '~/hooks/Chat/useElicitation';
 import { ARTIFACTS_SHEET_MAX_WIDTH } from '~/utils/breakpoints';
 import { createConversationCache } from '~/hooks/SSE/services';
 import { useConfiguredFooter } from '~/components/Chat/Footer';
@@ -141,9 +142,10 @@ function useChat(
    * never took becomes a queued message when it ends.
    */
   const steers = useResumableSteers(useSteerState());
+  const elicitations = useElicitationHost();
   const beside = useMemo(
-    () => ({ onAttachment, onSettled, announce, usage, steers }),
-    [onAttachment, onSettled, announce, usage, steers],
+    () => ({ onAttachment, onSettled, announce, usage, elicitations, steers }),
+    [onAttachment, onSettled, announce, usage, elicitations, steers],
   );
   /**
    * The generation followed, kept where the app keeps main chat's: listed as running from the
