@@ -11,18 +11,22 @@ import {
   SoleToolContext,
   GeneratedToolLabelContext,
 } from '../../react/parts/disclosure';
+import {
+  hasOpenInputInPart,
+  hasPendingAuthInPart,
+  hasPendingApprovalInPart,
+} from '../../core/pending';
 import { useFoldPath, FoldRail, useRailHover, revealFoldHeader, FoldHeaderContext } from './rail';
 import { getBatchActivityLabelPart, getActivityLabelText } from '../../core/parts/activityLabels';
 import { scheduleMessageContentLayoutReconcile } from '../../react/messages/messageLayout';
 import { FailedRevealContext, useFailedReveal, useFailedRevealTrigger } from './reveal';
-import { hasPendingApprovalInPart, hasPendingAuthInPart } from '../../core/pending';
 import { getToolDisplayLabel, parseToolName } from '../../core/parts/toolLabels';
 import { getOutcomeStatus, summarizeSpan } from '../../core/parts/outcome';
+import { useMessagePartsHost, useOpenInputCalls } from '../../react/host';
 import { getSubmittedAskAnswer } from '../../core/parts/questions';
 import { ToolAuthWarning, ToolAuthWarningContext } from './auth';
 import { FOLD_RAIL_CLASSES, ROW_GLYPH_SLOT } from './rows';
 import { mapAttachments } from '../../core/attachments';
-import { useMessagePartsHost } from '../../react/host';
 import useServerIcons from '../../react/parts/icons';
 import useExpandCollapse from './useExpandCollapse';
 import { ASK_USER_QUESTION } from '../../core/ask';
@@ -129,12 +133,18 @@ export default function ToolCallGroup({
   const parentActionSlot = useContext(HeaderActionSlotContext);
   const [actionSlot, setActionSlot] = useState<HTMLSpanElement | null>(null);
   const flattenGroup = generatedPhaseLabel && count === 1;
+  const openInputs = useOpenInputCalls();
+  const hasOpenInput = useMemo(
+    () => parts.some(({ part }) => hasOpenInputInPart(part, openInputs)),
+    [parts, openInputs],
+  );
   /** Approval state is read from the RAW parts, not `toolMetadata`: a pending
    *  call can be nested inside a subagent's content, which never surfaces as
-   *  a tool entry here. */
+   *  a tool entry here. A call waiting on the reader's input (an MCP
+   *  elicitation) holds the run like an approval, and its form is unsent state. */
   const hasPendingApproval = useMemo(
-    () => parts.some(({ part }) => hasPendingApprovalInPart(part)),
-    [parts],
+    () => hasOpenInput || parts.some(({ part }) => hasPendingApprovalInPart(part)),
+    [parts, hasOpenInput],
   );
   const activityLabel = getBatchActivityLabelPart(labelPart?.part);
   const activityLabelText = getActivityLabelText(activityLabel);
@@ -639,6 +649,14 @@ export default function ToolCallGroup({
       setIsExpanded(true);
     }
   }, [hasActiveToolCall, userOverride, suppressAutoExpand]);
+
+  /** A server asking the reader for input opens the group even over an earlier manual collapse. */
+  useEffect(() => {
+    if (hasOpenInput) {
+      setShouldRenderBody(true);
+      setIsExpanded(true);
+    }
+  }, [hasOpenInput]);
 
   return (
     <HeaderActionSlotContext.Provider value={flattenGroup ? parentActionSlot : actionSlot}>

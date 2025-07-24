@@ -12,6 +12,7 @@ import {
   getDefaultEnvironment,
 } from '@modelcontextprotocol/sdk/client/stdio.js';
 import {
+  ElicitResultSchema,
   ResourceListChangedNotificationSchema,
   ToolListChangedNotificationSchema,
 } from '@modelcontextprotocol/sdk/types.js';
@@ -24,6 +25,7 @@ import type {
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import type { ClientCapabilities } from '@modelcontextprotocol/sdk/types.js';
 import type { TMCPAppOperationLimits } from 'librechat-data-provider';
+import type { MCPElicitationHandler, MCPElicitationTarget } from './elicitation';
 import type { MCPClientCapabilityProfile } from './capabilities';
 import type { MCPRequestScopeRunner } from './signal';
 import type { MCPOAuthTokens } from './oauth/types';
@@ -53,9 +55,11 @@ import {
 import { MCP_APPS_CAPABILITY_PROFILE, STANDARD_MCP_CAPABILITY_PROFILE } from './capabilities';
 import { createSSRFSafeUndiciConnect, isSSRFTarget, resolveHostnameSSRF } from '~/auth';
 import { projectMCPAppRuntimeTarget, type MCPAppRuntimeTarget } from './apps/binding';
+import { CANCELLED_ELICITATION, selectElicitationTarget } from './elicitation';
 import { assertToolApprovalTransportEpoch } from '~/tools/approval';
 import { reserveMCPToolsChangedRevision } from './toolsChanged';
 import { isOAuthServer, isToolAllowed } from './utils';
+import { ElicitationCreateMethodSchema } from './zod';
 import { runOutsideTracing } from '~/utils/tracing';
 import { MCPRequestQuiescedError } from './request';
 import { isOwnedAbortError } from '~/utils/errors';
@@ -1129,6 +1133,8 @@ export class MCPConnection extends EventEmitter {
   /** Set once per transport, so only the first of a conflict's repeat reports escalates. */
   private reportedStandaloneSseConflict = false;
   private agents: Dispatcher[] = [];
+  /** Tool calls in flight on this connection that can show an elicitation to their user. */
+  private readonly elicitationTargets = new Map<symbol, MCPElicitationTarget>();
   private readonly userId?: string;
   private lastConnectionCheckAt: number = 0;
   private lastConnectionCheckError?: unknown;
@@ -1340,7 +1346,7 @@ export class MCPConnection extends EventEmitter {
         name: '@librechat/api-client',
         version: '1.2.3',
       },
-      { capabilities },
+      { capabilities: { ...capabilities, elicitation: {} } },
     );
 
     this.setupEventListeners();
@@ -2063,6 +2069,7 @@ export class MCPConnection extends EventEmitter {
 
     this.subscribeToResources();
     this.subscribeToToolListChanges();
+    this.subscribeToElicitations();
   }
 
   private async handleReconnection(): Promise<void> {
@@ -2141,6 +2148,26 @@ export class MCPConnection extends EventEmitter {
   private subscribeToResources(): void {
     this.client.setNotificationHandler(ResourceListChangedNotificationSchema, async () => {
       this.emit('resourcesChanged');
+    });
+  }
+
+  /**
+   * Routes a server's `elicitation/create` request to the tool call waiting on it (see
+   * `registerElicitationTarget`); with no single interactive caller, it is cancelled.
+   */
+  private subscribeToElicitations(): void {
+    this.client.setRequestHandler(ElicitationCreateMethodSchema, async (request, extra) => {
+      const target = selectElicitationTarget([...this.elicitationTargets.values()]);
+      if (!target) {
+        logger.warn(
+          `${this.getLogPrefix()} Cancelled an elicitation request without a single interactive caller`,
+          { waitingCalls: this.elicitationTargets.size },
+        );
+      }
+      const response = target
+        ? await target.handle(request.params, extra.signal)
+        : CANCELLED_ELICITATION;
+      return ElicitResultSchema.parse(response);
     });
   }
 
@@ -3346,5 +3373,22 @@ export class MCPConnection extends EventEmitter {
     }
 
     return false;
+  }
+
+  /**
+   * Lets one tool call answer elicitations while it is in flight. The returned release cancels any
+   * elicitation still waiting on that call, so a finished call never leaves a form open.
+   */
+  registerElicitationTarget(userId: string | undefined, handle: MCPElicitationHandler): () => void {
+    const key = Symbol('elicitationTarget');
+    const lifetime = new AbortController();
+    this.elicitationTargets.set(key, {
+      userId,
+      handle: (request, signal) => handle(request, AbortSignal.any([signal, lifetime.signal])),
+    });
+    return () => {
+      this.elicitationTargets.delete(key);
+      lifetime.abort();
+    };
   }
 }

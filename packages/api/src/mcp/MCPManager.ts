@@ -17,6 +17,7 @@ import type { RunGrantInvocation } from '~/agents/authority/execution';
 import type { ScheduledMCPBearerInvocation } from '~/schedules/bearer';
 import type { MCPClientCapabilityProfile } from './capabilities';
 import type { AuthIdentityContext } from '~/utils/identity';
+import type { MCPElicitationHandler } from './elicitation';
 import type { GraphTokenResolver } from '~/utils/graph';
 import type { FlowStateManager } from '~/flow/manager';
 import type { MCPOAuthTokens } from './oauth';
@@ -1757,6 +1758,7 @@ Please follow these instructions when using tools from the respective MCP server
     imageInputMimeTypes,
     scheduledMCPInvocation,
     unattended,
+    elicitation,
   }: {
     /** See {@link t.UserConnectionContext.unattended}. */
     unattended?: boolean;
@@ -1789,6 +1791,8 @@ Please follow these instructions when using tools from the respective MCP server
     mcpApps?: TMCPAppsPolicy;
     /** Image MIME types the request's endpoint accepts as input; see `resolveMCPImageInputMimeTypes`. */
     imageInputMimeTypes?: readonly string[];
+    /** Shows the server's elicitations for this call to its user; absent for headless callers. */
+    elicitation?: MCPElicitationHandler;
   }): Promise<t.FormattedToolResponse> {
     if (scheduledBearerInvocation) requestScopedConnections = scheduledBearerInvocation.context;
     const userId = user?.id;
@@ -1814,6 +1818,7 @@ Please follow these instructions when using tools from the respective MCP server
       let deferredDisposalHeld = false;
       let attachSharedOAuthHandler: ((relay: OAuthLifecycleRelay) => () => void) | undefined;
       let disposeAfterCall = false;
+      let releaseElicitation: (() => void) | undefined;
       const retainConnectionLease = () => {
         if (!connection || connectionRetained) {
           return;
@@ -2116,6 +2121,9 @@ Please follow these instructions when using tools from the respective MCP server
         }
 
         connection.setRequestHeaders(resolvedHeaders);
+        releaseElicitation = elicitation
+          ? connection.registerElicitationTarget?.(userId, elicitation)
+          : undefined;
 
         const checkedCredentialSetId = connection.getOAuthCredentialSetId?.();
         const connectionIsActive = await connection.isConnected(options?.signal);
@@ -2567,6 +2575,7 @@ Please follow these instructions when using tools from the respective MCP server
         // Rethrowing allows the caller (createMCPTool) to handle the final user message
         throw error;
       } finally {
+        releaseElicitation?.();
         await releaseConnectionLease();
         // Ephemeral connections are never stored in userConnections, so disposing
         // is the only cleanup needed; removing the map entry here could orphan a

@@ -4,6 +4,7 @@ import type { ResumableServices, ResumableStreamParams } from '@librechat/chat/r
 import { useGetUserBalance, fetchStreamStatus } from '~/data-provider';
 import { useChatTransport } from '~/Providers/ChatTransportContext';
 import { useChatSettings } from '~/Providers/ChatSettingsContext';
+import { useElicitationHost } from '~/hooks/Chat/useElicitation';
 import useResumableEvents from './events';
 import useResumableSteers from './steers';
 import useResumableCache from './cache';
@@ -57,6 +58,8 @@ export function useResumableServices({
     setGenerationEpoch: steerState.updateActiveGenerationCreatedAt,
   });
 
+  const elicitations = useElicitationHost();
+
   return useCallback(
     (): ResumableServices => ({
       logger,
@@ -69,6 +72,7 @@ export function useResumableServices({
       events,
       usage,
       messages: { get: getMessages, set: setMessages },
+      elicitations,
       stream: transport.stream({ token }),
       start: (request, options) => transport.start(request, options),
       exposeDebugControls: import.meta.env.DEV
@@ -83,6 +87,18 @@ export function useResumableServices({
           }
         : undefined,
     }),
-    [cache, queue, pane, steers, events, usage, getMessages, setMessages, transport, token],
+    [
+      cache,
+      queue,
+      pane,
+      steers,
+      events,
+      usage,
+      getMessages,
+      setMessages,
+      elicitations,
+      transport,
+      token,
+    ],
   );
 }

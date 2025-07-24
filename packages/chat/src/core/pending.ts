@@ -279,6 +279,31 @@ export function hasPendingApprovalInPart(part: StoredContentPart): boolean {
 }
 
 /**
+ * True when the part, or a subagent call nested in it, waits on input the host holds outside the
+ * transcript, such as an MCP server's elicitation form. Like a pending approval, that is the run
+ * blocked on the reader, so no fold may hide it.
+ */
+export function hasOpenInputInPart(
+  part: StoredContentPart,
+  toolCallIds: ReadonlySet<string>,
+): boolean {
+  if (toolCallIds.size === 0 || part.type !== ContentTypes.TOOL_CALL) {
+    return false;
+  }
+  const toolCall = part[ContentTypes.TOOL_CALL] as ToolCallWithApproval | undefined;
+  if (!toolCall) {
+    return false;
+  }
+  if (toolCall.id != null && toolCallIds.has(toolCall.id)) {
+    return true;
+  }
+  return (
+    Array.isArray(toolCall.subagent_content) &&
+    toolCall.subagent_content.some((nested) => hasOpenInputInPart(nested, toolCallIds))
+  );
+}
+
+/**
  * True while a standard tool call waits on a sign-in. A step the run already
  * closed can never be waiting, whatever its progress says: `ToolCall` hides
  * the sign-in button on a terminal status, so counting it as pending would

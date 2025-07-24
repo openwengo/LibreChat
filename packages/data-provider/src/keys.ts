@@ -309,6 +309,7 @@ export enum MutationKeys {
   runSchedule = 'runSchedule',
   confirmScheduleMCPConsent = 'confirmScheduleMCPConsent',
   revokeScheduleMCPConsent = 'revokeScheduleMCPConsent',
+  respondToElicitation = 'respondToElicitation',
   pairCodeEnvironment = 'pairCodeEnvironment',
   updateCodeEnvironmentSettings = 'updateCodeEnvironmentSettings',
   deleteCodeEnvironment = 'deleteCodeEnvironment',

@@ -1,7 +1,9 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { getDefaultStore } from 'jotai';
+import { act, render, screen } from '@testing-library/react';
 import { Constants, ContentTypes, Tools } from 'librechat-data-provider';
 import type { TMessageContentParts } from 'librechat-data-provider';
+import { elicitationsByToolCallAtom } from '~/store/elicitation';
 import Part from '../Part';
 
 /** An error part is the chat package's card now; this stands in for its module. */
@@ -37,6 +39,14 @@ jest.mock('@librechat/chat/dist/components/parts/SubagentCall.cjs', () => ({
   ),
 }));
 jest.mock('../toolCallSlots', () => ({}));
+
+jest.mock('../Elicitation', () => ({
+  __esModule: true,
+  default: ({ elicitation }: { elicitation: { request: { message: string } } }) => (
+    <div data-testid="elicitation">{elicitation.request.message}</div>
+  ),
+}));
+
 jest.mock('@librechat/chat/components', () => ({
   ...jest.requireActual('@librechat/chat/components'),
 }));
@@ -105,5 +115,68 @@ describe('the app’s part renderers, over the chat package’s', () => {
   it('leaves every other part to the chat package', () => {
     draw(asPart({ type: ContentTypes.ACTIVITY_LABEL, [ContentTypes.ACTIVITY_LABEL]: 'Searched' }));
     expect(screen.getByText('Searched')).toBeInTheDocument();
+  });
+});
+
+describe('Part MCP elicitation', () => {
+  afterEach(() => getDefaultStore().set(elicitationsByToolCallAtom, {}));
+
+  /** Any tool card takes the form; the package's web search card stands in for one here. */
+  const mcpToolCall = (id: string): TMessageContentParts =>
+    call(Tools.web_search, { id, output: '', progress: 0.5 });
+
+  it('shows the form only under the tool call that is waiting on it', () => {
+    getDefaultStore().set(elicitationsByToolCallAtom, {
+      call_1: {
+        id: 'elicitation-1',
+        serverName: 'forms',
+        userId: 'user-1',
+        timestamp: 1,
+        tool_call_id: 'call_1',
+        request: { message: 'Pick a city', requestedSchema: { type: 'object', properties: {} } },
+      },
+    });
+
+    render(
+      <>
+        <Part
+          part={mcpToolCall('call_1')}
+          isSubmitting
+          showCursor={false}
+          isCreatedByUser={false}
+        />
+        <Part
+          part={mcpToolCall('call_2')}
+          isSubmitting
+          showCursor={false}
+          isCreatedByUser={false}
+        />
+      </>,
+    );
+
+    expect(screen.getAllByTestId('elicitation')).toHaveLength(1);
+    expect(screen.getByText('Pick a city')).toBeInTheDocument();
+  });
+
+  it('removes the form once the elicitation closes', () => {
+    const store = getDefaultStore();
+    store.set(elicitationsByToolCallAtom, {
+      call_1: {
+        id: 'elicitation-1',
+        serverName: 'forms',
+        userId: 'user-1',
+        timestamp: 1,
+        tool_call_id: 'call_1',
+        request: { message: 'Pick a city', requestedSchema: { type: 'object', properties: {} } },
+      },
+    });
+    render(
+      <Part part={mcpToolCall('call_1')} isSubmitting showCursor={false} isCreatedByUser={false} />,
+    );
+    expect(screen.getByTestId('elicitation')).toBeInTheDocument();
+
+    act(() => store.set(elicitationsByToolCallAtom, {}));
+
+    expect(screen.queryByTestId('elicitation')).not.toBeInTheDocument();
   });
 });

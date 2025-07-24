@@ -1,12 +1,15 @@
 import { memo } from 'react';
-import { Part as ChatPart, partRenderers } from '@librechat/chat/components';
+import { Part as ChatPart, partRenderers, extendPartRenderers } from '@librechat/chat/components';
+import type { PartRenderers, ToolRenderProps } from '@librechat/chat/components';
 import type { StoredContentPart, TAttachment } from 'librechat-data-provider';
-import type { PartRenderers } from '@librechat/chat/components';
+import type { ReactNode } from 'react';
 /** Registers the key dialog and recovery actions an error part draws through the host. */
 import '~/components/Messages/Content/Error/register';
 import useAskAnswerMode from '~/hooks/Input/useAskAnswerMode';
+import { useElicitation } from '~/hooks/Chat/useElicitation';
 import { useChatApprovalHost } from './ApprovalContext';
 import { setAppApprovalHooks } from './Parts/slots';
+import Elicitation from './Elicitation';
 import './toolCallSlots';
 
 /** A paused question or tool call resumes through the chat's approval host, and a question can
@@ -16,8 +19,29 @@ setAppApprovalHooks({
   useAskAnswerMode,
 });
 
+/** An MCP server's open question for this tool call; renders nothing otherwise. */
+function ToolCallElicitation({ toolCallId }: { toolCallId: string }) {
+  const elicitation = useElicitation(toolCallId);
+  return elicitation ? <Elicitation key={elicitation.id} elicitation={elicitation} /> : null;
+}
+
+/** Any tool card also shows the form of an MCP elicitation open on its call. */
+const wrapTool = (card: ReactNode, props: ToolRenderProps): ReactNode => {
+  const wrapped = partRenderers().wrapTool?.(card, props) ?? card;
+  const toolCallId = props.toolCall.id;
+  if (!toolCallId) {
+    return wrapped;
+  }
+  return (
+    <>
+      {wrapped}
+      <ToolCallElicitation toolCallId={toolCallId} />
+    </>
+  );
+};
+
 /** The chat package's renderers: this app draws every part with them. */
-export const renderers: PartRenderers = partRenderers();
+export const renderers: PartRenderers = extendPartRenderers({ wrapTool });
 
 type PartProps = {
   part?: StoredContentPart;

@@ -47,6 +47,7 @@ import { useAppToolArtifactClaim } from '~/components/Artifacts/state';
 import useSmoothStreaming from '~/hooks/Messages/useSmoothStreaming';
 import { ptcTraceByToolCallId, ptcTraceKey } from '~/hooks/SSE/ptc';
 import useTranscriptAgent from '~/hooks/Agents/useTranscriptAgent';
+import { openElicitationToolCallsAtom } from '~/store/elicitation';
 import { sandboxStartingByToolCallId } from '~/hooks/SSE/sandbox';
 import { useFileDownload } from '~/data-provider/Files/queries';
 import { useMCPIconMap, useMCPServerNames } from '~/hooks/MCP';
@@ -237,6 +238,8 @@ export const appMessagePartsHost: MessagePartsHost = {
   renderErrorActions: (props) => getAppErrorSlots()?.renderErrorActions(props) ?? null,
   useApprovalResumeHost: () => getAppApprovalHooks().useApprovalResumeHost(),
   useAskAnswerMode: (conversationId) => getAppApprovalHooks().useAskAnswerMode(conversationId),
+  /** MCP elicitation forms, drawn under their tool cards, keep those cards' folds open. */
+  useOpenInputCalls: () => useAtomValue(openElicitationToolCallsAtom),
 };
 
 setDefaultMessagePartsHost(appMessagePartsHost);

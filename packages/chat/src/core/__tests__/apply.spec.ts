@@ -1630,3 +1630,35 @@ describe('a Chat that applies events the way main chat does', () => {
     chat.dispose();
   });
 });
+
+describe('createEventApplier elicitations', () => {
+  const elicitation = {
+    id: 'elicitation-1',
+    serverName: 'forms',
+    userId: 'user-1',
+    tool_call_id: 'call-1',
+    timestamp: 1,
+    request: { message: 'City?', requestedSchema: { type: 'object' as const, properties: {} } },
+  };
+
+  it('opens and closes a followed chat’s MCP forms, before its turn is named, writing no message', () => {
+    const elicitations = { open: jest.fn(), close: jest.fn() };
+    const { applyEvent } = createEventApplier({ elicitations });
+    const { context, writes } = createList();
+
+    applyEvent({ type: 'elicitation', data: elicitation }, context);
+    applyEvent({ type: 'elicitation_closed', data: { id: 'elicitation-1' } }, context);
+
+    expect(elicitations.open).toHaveBeenCalledWith(elicitation);
+    expect(elicitations.close).toHaveBeenCalledWith('elicitation-1');
+    expect(writes).toEqual([]);
+  });
+
+  it('drops them for a chat given no forms', () => {
+    const { applyEvent } = createEventApplier();
+    const { context, writes } = createList();
+
+    expect(() => applyEvent({ type: 'elicitation', data: elicitation }, context)).not.toThrow();
+    expect(writes).toEqual([]);
+  });
+});

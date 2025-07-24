@@ -246,6 +246,14 @@ export function handleSync(ctx: StreamContext, data: ChatSyncFrame): void {
     host.logger.log('ResumableSSE', `Replaying ${pendingEvents.length} pending events`);
     for (const pendingEvent of pendingEvents) {
       if (!('event' in pendingEvent)) {
+        /** Elicitation frames carry a `type` but are not content: open or close the form. */
+        if ('type' in pendingEvent && pendingEvent.type === 'elicitation_created') {
+          host.elicitations?.open(pendingEvent.elicitationData);
+          continue;
+        }
+        if ('type' in pendingEvent && pendingEvent.type === 'elicitation_closed') {
+          host.elicitations?.close(pendingEvent.elicitationId);
+        }
         continue;
       }
       if (pendingEvent.event === 'title') {

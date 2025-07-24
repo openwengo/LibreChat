@@ -11,7 +11,12 @@ import type {
   EventSubmission,
   ChatCreatedFrame,
 } from 'librechat-data-provider';
-import type { ResumableUsage, ResumableSteers, ResumableEvents } from './resumable/host';
+import type {
+  ResumableUsage,
+  ResumableSteers,
+  ResumableEvents,
+  ResumableElicitations,
+} from './resumable/host';
 import type { StepEvent, StepEffect, StepContext } from './reducer';
 import type { Placement, PlacementContext } from './parts/place';
 import type { GenerationProtocolVersion } from './protocol';
@@ -65,6 +70,8 @@ export type EventApplierInit = {
   usage?: ResumableUsage;
   onAttachment?: ResumableEvents['attachmentHandler'];
   onTitle?: ResumableEvents['titleHandler'];
+  /** MCP elicitation forms, as main chat's host shows them; left out, the frames are dropped. */
+  elicitations?: ResumableElicitations;
   steers?: Pick<ResumableSteers, 'resolve' | 'markLiveApplied' | 'update' | 'seed'> & FinalSteers;
   /**
    * The protocol version of the generation whose frames are being applied, when the caller
@@ -115,7 +122,16 @@ const isSideFrame = (event: ChatEvent): event is SideFrame => sideTypes.has(even
 /** A frame that changes state kept beside the message list, and writes no message. */
 type BesideFrame = Extract<
   ChatEvent,
-  { type: 'attachment' | 'title' | 'context_usage' | 'token_usage' | 'steer_updated' }
+  {
+    type:
+      | 'attachment'
+      | 'title'
+      | 'context_usage'
+      | 'token_usage'
+      | 'steer_updated'
+      | 'elicitation'
+      | 'elicitation_closed';
+  }
 >;
 
 const besideTypes = new Set<ChatEvent['type']>([
@@ -124,6 +140,8 @@ const besideTypes = new Set<ChatEvent['type']>([
   'context_usage',
   'token_usage',
   'steer_updated',
+  'elicitation',
+  'elicitation_closed',
 ]);
 
 const isBesideFrame = (event: ChatEvent): event is BesideFrame => besideTypes.has(event.type);
@@ -528,6 +546,10 @@ export function createEventApplier(init: EventApplierInit = {}): EventApplier {
   const beside = (frame: BesideFrame): void => {
     if (frame.type === 'title') {
       init.onTitle?.(frame.data);
+    } else if (frame.type === 'elicitation') {
+      init.elicitations?.open(frame.data);
+    } else if (frame.type === 'elicitation_closed') {
+      init.elicitations?.close(frame.data.id);
     } else if (frame.type === 'steer_updated') {
       init.steers?.update(frame.data);
     } else if (submission == null) {

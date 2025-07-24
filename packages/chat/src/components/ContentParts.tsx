@@ -51,6 +51,7 @@ import {
 import { attachmentRenderKey, buildAttachmentsByName, buildFilesByName } from '../core/media';
 import { PreviewedToolCallPart, isPreviewedToolCallPart } from './parts/hydration';
 import { mapAttachments, partitionWorkspaceChanges } from '../core/attachments';
+import { hasOpenInputInPart, hasPendingApprovalInPart } from '../core/pending';
 import MemoryArtifacts, { hasMemoryArtifacts } from './parts/MemoryArtifacts';
 import { hasParallelLanes, parallelLaneGroups } from '../core/lanes';
 import { getPartKeyIndex, isEmptyTextPart } from '../core/content';
@@ -58,7 +59,6 @@ import { advanceRenderIdentity } from '../core/parts/identity';
 import { AppSuppressionContext } from '../react/parts/apps';
 import ActivityPhaseGroup from './parts/ActivityPhaseGroup';
 import { sameItems, sameMap, sameSet } from '../core/same';
-import { hasPendingApprovalInPart } from '../core/pending';
 import { AGENT_STYLE_TOOLS } from '../core/parts/routing';
 import { HiddenAttachmentsContext } from './parts/media';
 import { selectToolCallUIResources } from '../core/apps';
@@ -71,6 +71,7 @@ import { MediaContext } from '../react/parts/media';
 import { MessageContext } from '../react/message';
 import ToolCallGroup from './parts/ToolCallGroup';
 import ApprovalProvider from './approval/context';
+import { useOpenInputCalls } from '../react/host';
 import { NestedContentContext } from './nested';
 import { useShared } from '../react/shared';
 import Container from './parts/Container';
@@ -224,8 +225,17 @@ type NestedBodyProps = Pick<
   | 'slots'
 > & { resumeAuthors: ReadonlyMap<number, string | undefined> };
 
-/** Whether a synthesized span is waiting on its reader, and so draws unfolded for now. */
-const awaitsReader = (segment: PhaseSegment, showThinking: boolean): boolean => {
+/** Whether a synthesized span is waiting on its reader, and so draws unfolded for now. A call
+ *  waiting on the reader's input outside the transcript (an MCP elicitation) waits like an
+ *  approval, live or not. */
+const awaitsReader = (
+  segment: PhaseSegment,
+  showThinking: boolean,
+  openInputs: ReadonlySet<string>,
+): boolean => {
+  if (segment.content.some((part) => part != null && hasOpenInputInPart(part, openInputs))) {
+    return true;
+  }
   if (segment.live !== true) {
     return segment.content.some((part) => part != null && hasPendingApprovalInPart(part));
   }
@@ -274,9 +284,14 @@ const PhaseCard = memo(function PhaseCard({
     () => segment.contentIndices.map(indexAt),
     [segment.contentIndices, indexAt],
   );
+  const openInputs = useOpenInputCalls();
   const hasPendingApproval = useMemo(
-    () => content.some((part) => part != null && hasPendingApprovalInPart(part)),
-    [content],
+    () =>
+      content.some(
+        (part) =>
+          part != null && (hasPendingApprovalInPart(part) || hasOpenInputInPart(part, openInputs)),
+      ),
+    [content, openInputs],
   );
   /** The span's files, lifted out of the fold into their own row
    *  under the header.
@@ -405,6 +420,7 @@ const ContentPartsBody = memo(function ContentPartsBody({
     [toolCallStepOwnersById, content],
   );
   const nestedAttachments = useContext(SubagentAttachmentsContext);
+  const openInputs = useOpenInputCalls();
   /** Files the message gave to a subagent run; a top-level call that matches
    *  one only by a reused id does not render it as its own. */
   const nestedFiles = useMemo(
@@ -1174,7 +1190,7 @@ const ContentPartsBody = memo(function ContentPartsBody({
        *  see reasoning as it streams. A collapsed live row would unmount
        *  it, so a reasoning-bearing span stays unfolded for them — the
        *  same exception `ToolCallGroup` makes to its auto-collapse. */
-      if (synthesized && awaitsReader(segment, showThinking)) {
+      if (synthesized && awaitsReader(segment, showThinking, openInputs)) {
         return [
           renderSegment(
             segment.content,

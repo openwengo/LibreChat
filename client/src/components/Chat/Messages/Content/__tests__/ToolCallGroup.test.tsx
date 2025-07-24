@@ -1,10 +1,12 @@
 import React from 'react';
 import { RecoilRoot } from 'recoil';
+import { getDefaultStore } from 'jotai';
 import { ContentTypes } from 'librechat-data-provider';
 import { foldHolds, ToolCallGroup } from '@librechat/chat/components';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { TMessageContentParts } from 'librechat-data-provider';
 import { visitTaskTarget } from '~/components/Chat/BackgroundTasks/jump';
+import { elicitationsByToolCallAtom } from '~/store/elicitation';
 /** Registers the app's host, which the group reads its settings and MCP catalog from. */
 import '~/Providers/MessagePartsHostContext';
 
@@ -173,5 +175,59 @@ describe('ToolCallGroup as a fold a call can be followed into', () => {
     await waitFor(() =>
       expect(container.querySelector('[data-task-tool-call="t2"]')).toHaveFocus(),
     );
+  });
+});
+
+describe('ToolCallGroup with an open MCP elicitation', () => {
+  const runningParts = [
+    { part: makePart('t1', ''), idx: 0 },
+    { part: makePart('t2'), idx: 1 },
+  ];
+  const openElicitation = (toolCallId: string) =>
+    getDefaultStore().set(elicitationsByToolCallAtom, {
+      [toolCallId]: {
+        id: `elicitation-${toolCallId}`,
+        serverName: 'forms',
+        userId: 'user-1',
+        tool_call_id: toolCallId,
+        timestamp: 1,
+        request: { message: 'City?', requestedSchema: { type: 'object', properties: {} } },
+      },
+    });
+  const renderGroup = (props: { withinActivityPhase?: boolean } = {}) =>
+    render(
+      <RecoilRoot>
+        <ToolCallGroup
+          parts={runningParts}
+          isSubmitting
+          isLast
+          showThinking={false}
+          lastContentIdx={1}
+          {...props}
+          renderPart={(_part, idx) => <div key={idx} data-testid={`inner-${idx}`} />}
+        />
+      </RecoilRoot>,
+    );
+  const toggle = () => document.querySelector('[data-fold-toggle]') as HTMLElement;
+
+  afterEach(() => getDefaultStore().set(elicitationsByToolCallAtom, {}));
+
+  it('opens inside a completed phase, where a running call alone would stay folded', () => {
+    openElicitation('t1');
+    renderGroup({ withinActivityPhase: true });
+
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('inner-0')).toBeInTheDocument();
+  });
+
+  it('reopens a group the reader collapsed when the server asks for input', () => {
+    renderGroup();
+    fireEvent.click(toggle());
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+
+    act(() => openElicitation('t1'));
+
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('inner-0')).toBeInTheDocument();
   });
 });

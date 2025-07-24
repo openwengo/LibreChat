@@ -398,6 +398,12 @@ export interface MessagePartsHost {
    */
   useAskAnswerMode?: (conversationId: string | null | undefined) => AskCardMode;
   /**
+   * A hook that returns the tool calls waiting on the reader's input outside the transcript, such
+   * as an MCP server's elicitation form the host draws under the call's card. Like a pending
+   * approval, such a call keeps its tool group and activity phase open. Without it, none are.
+   */
+  useOpenInputCalls?: () => ReadonlySet<string>;
+  /**
    * The host's additions to a reply's markdown, or nothing. Called while rendering, so it must
    * return the same object until the additions change. The lighter renderer for cards and the
    * error boundary's fallback do not use them.
@@ -589,4 +595,13 @@ export function MessagePartsHostProvider({
 /** The host of the nearest provider, else the registered default, else the package's own. */
 export function useMessagePartsHost(): MessagePartsHost {
   return useContext(MessagePartsHostContext) ?? defaultHost;
+}
+
+const NO_OPEN_INPUTS: ReadonlySet<string> = new Set();
+const useNoOpenInputs = (): ReadonlySet<string> => NO_OPEN_INPUTS;
+
+/** The tool calls the host reports as waiting on the reader's input; see `useOpenInputCalls`. */
+export function useOpenInputCalls(): ReadonlySet<string> {
+  const useOpenInputs = useMessagePartsHost().useOpenInputCalls ?? useNoOpenInputs;
+  return useOpenInputs();
 }

@@ -147,7 +147,10 @@ export type FollowedPage = {
   earlier?: string | null;
 };
 
-type AppliedBeside = Pick<EventApplierInit, 'usage' | 'onAttachment' | 'onTitle' | 'steers'>;
+type AppliedBeside = Pick<
+  EventApplierInit,
+  'usage' | 'onAttachment' | 'onTitle' | 'elicitations' | 'steers'
+>;
 
 /**
  * Main chat's steer bookkeeping as a followed chat reaches it: what the event applier calls for
@@ -191,6 +194,10 @@ const forwardBeside = (read: () => FollowBeside | undefined): Required<AppliedBe
   },
   onAttachment: (params) => read()?.onAttachment?.(params),
   onTitle: (frame) => read()?.onTitle?.(frame),
+  elicitations: {
+    open: (elicitation) => read()?.elicitations?.open(elicitation),
+    close: (elicitationId) => read()?.elicitations?.close(elicitationId),
+  },
   steers: {
     resolve: (...args) => read()?.steers?.resolve(...args) ?? [],
     markLiveApplied: (steerId) => read()?.steers?.markLiveApplied(steerId),

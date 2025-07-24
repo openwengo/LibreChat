@@ -1,4 +1,5 @@
 const { getTokenStoreMethods } = require('~/server/services/TokenStore');
+const { elicitationRegistry } = require('./MCPElicitations');
 const { tool } = require('@librechat/agents/langchain/tools');
 const { logger, getTenantId } = require('@librechat/data-schemas');
 const { Providers, Constants: AgentConstants } = require('@librechat/agents');
@@ -55,6 +56,8 @@ const {
   getMCPUserConnectionPoolKey,
   bindRunGrantInvocation,
   RunGrantPolicyError,
+  createToolCallElicitation,
+  isHeadlessElicitationRun,
 } = require('@librechat/api');
 const {
   Time,
@@ -1196,6 +1199,22 @@ function createToolInstance({
           upstreamTokenProviderResolver: capturedUpstreamTokenProviderResolver,
           oboIdentityContext: capturedOboIdentityContext,
           mcpApps: capturedMCPApps,
+          elicitation: createToolCallElicitation({
+            registry: elicitationRegistry,
+            jobs: GenerationJobManager,
+            streamId,
+            jobCreatedAt,
+            userId: effectiveUser?.id,
+            serverName,
+            toolCallId: toolCall?.id || toolCall?.tool_call_id || toolCall?.tool_call_ids?.[0],
+            headless:
+              unattended === true ||
+              scheduledMCPInvocation != null ||
+              scheduledBearerInvocation != null ||
+              isHeadlessElicitationRun(
+                config?.configurable?.requestScopedConnections ?? capturedRequestScopedConnections,
+              ),
+          }),
         }),
       );
     } catch (error) {

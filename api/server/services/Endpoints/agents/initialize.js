@@ -78,6 +78,7 @@ const {
   admitResolvedAgent,
   resolveEventMCPStrict,
   checkMCPLoad,
+  markHeadlessElicitations,
 } = require('@librechat/api');
 const {
   resolveSubagents,
@@ -2289,6 +2290,7 @@ const initializeClientWithProvider = async ({
  */
 function createInitializeClient(dependencies = {}) {
   return async (params) => {
+    markHeadlessElicitations(getMCPRequestContext(params.req), params.executionContext);
     const upstreamTokenProviderResolver = createScheduleUpstreamTokenProviderResolver(
       params.req,
       dependencies.resolveUpstreamTokenProvider,

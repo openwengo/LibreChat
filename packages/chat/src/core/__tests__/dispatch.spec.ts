@@ -24,6 +24,15 @@ const submission = {
   clientRequestId: 'req-1',
 } as TSubmission;
 
+const elicitation = {
+  id: 'elicitation-1',
+  serverName: 'forms',
+  userId: 'user-1',
+  tool_call_id: 'call-1',
+  timestamp: 1,
+  request: { message: 'City?', requestedSchema: { type: 'object' as const, properties: {} } },
+};
+
 /** Attaches a pane and returns a way to emit events on its connection. */
 const attach = (overrides: { isResume?: boolean; generationProtocolVersion?: 1 | 2 } = {}) => {
   const clock = createScheduler();
@@ -242,6 +251,24 @@ describe('handleFrame', () => {
     expect(host.steers.update).toHaveBeenCalled();
     expect(host.usage.usageHandler).toHaveBeenCalled();
   });
+
+  it('opens and closes MCP elicitation forms through the host', async () => {
+    const { host, emit } = attach();
+    host.elicitations = { open: jest.fn(), close: jest.fn() };
+    await emit({ type: 'elicitation', data: elicitation } as ChatEvent);
+    await emit({ type: 'elicitation_closed', data: { id: 'elicitation-1' } } as ChatEvent);
+    expect(host.elicitations.open).toHaveBeenCalledWith(elicitation);
+    expect(host.elicitations.close).toHaveBeenCalledWith('elicitation-1');
+    expect(host.events.messageHandler).not.toHaveBeenCalled();
+    expect(host.events.stepHandler).not.toHaveBeenCalled();
+  });
+
+  it('drops elicitation events for a host without forms', async () => {
+    const { host, emit } = attach();
+    await emit({ type: 'elicitation', data: elicitation } as ChatEvent);
+    expect(host.events.messageHandler).not.toHaveBeenCalled();
+    expect(host.events.stepHandler).not.toHaveBeenCalled();
+  });
 });
 
 describe('handleSync', () => {
@@ -308,6 +335,34 @@ describe('handleSync', () => {
     expect(host.steers.seed).toHaveBeenCalledWith('c-1', [], 2000, 1);
     expect(host.usage.seedLiveFromContent).toHaveBeenCalled();
     expect(host.pane.setIsSubmitting).toHaveBeenLastCalledWith(true);
+  });
+
+  it('opens and closes buffered elicitations instead of treating them as content', async () => {
+    const { host, emit } = attach({ isResume: true });
+    host.elicitations = { open: jest.fn(), close: jest.fn() };
+    host.messages.set([userMessage, submission.initialResponse as TMessage]);
+    await emit({
+      type: 'sync',
+      data: {
+        sync: true,
+        resumeState: {
+          runSteps: [],
+          aggregatedContent: [],
+          userMessage: { messageId: 'u-1', parentMessageId: null, text: 'Hello' },
+          responseMessageId: 'r-1',
+          conversationId: 'c-1',
+          pendingSteers: [],
+        },
+        pendingEvents: [
+          { type: 'elicitation_created', elicitationData: elicitation, timestamp: 1 },
+          { type: 'elicitation_closed', elicitationId: 'elicitation-0' },
+        ],
+      },
+    } as unknown as ChatEvent);
+    expect(host.elicitations.open).toHaveBeenCalledWith(elicitation);
+    expect(host.elicitations.close).toHaveBeenCalledWith('elicitation-0');
+    expect(host.events.messageHandler).not.toHaveBeenCalled();
+    expect(host.events.stepHandler).not.toHaveBeenCalled();
   });
 });
 

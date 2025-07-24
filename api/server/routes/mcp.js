@@ -1,3 +1,4 @@
+const elicitationRouter = require('./mcp/elicitation');
 const { getTokenStoreMethods } = require('~/server/services/TokenStore');
 const { Router } = require('express');
 const { logger, getTenantId } = require('@librechat/data-schemas');
@@ -959,5 +960,8 @@ router.post(
  * @route GET /api/mcp/sandbox
  */
 router.get('/sandbox', serveMCPSandbox);
+
+// Mount elicitation routes
+router.use('/elicitations', elicitationRouter);
 
 module.exports = router;

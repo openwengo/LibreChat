@@ -218,6 +218,16 @@ export async function handleFrame(ctx: StreamContext, event: ChatEvent): Promise
       return;
     }
 
+    if (event.type === 'elicitation') {
+      host.elicitations?.open(event.data);
+      return;
+    }
+
+    if (event.type === 'elicitation_closed') {
+      host.elicitations?.close(event.data.id);
+      return;
+    }
+
     if (event.type === 'steer_applied') {
       patcher.applySteer(event.data);
       return;
