@@ -24,6 +24,8 @@ import { MCPAppViews } from '~/components/MCPUIResource';
 import { useToolCallIntent } from './Parts/intent';
 import { AttachmentGroup } from './Parts';
 import ToolCallInfo from './ToolCallInfo';
+import ElicitationForm from './ElicitationForm';
+import { useElicitation } from '~/hooks/Chat/useElicitation';
 import ProgressText from './ProgressText';
 import { TOOL_ROW_CLASSES } from './rows';
 import { hasToolParams } from './params';
@@ -69,6 +71,7 @@ export default function ToolCall({
   toolExecutionDurationMs?: PartMetadata['toolExecutionDurationMs'];
 }) {
   const localize = useLocalize();
+  const { activeElicitation, hasActiveElicitation, respondToElicitation } = useElicitation(toolCallId);
   const [oauthError, setOAuthError] = useState<string | null>(null);
   const [oauthBinding, setOAuthBinding] = useState<'pending' | 'bound' | 'failed'>('pending');
 
@@ -507,6 +510,20 @@ export default function ToolCall({
           <AttachmentGroup attachments={attachments} />
           <MCPAppViews attachments={attachments} />
         </>
+      )}
+      {hasActiveElicitation && activeElicitation && (
+        <div className="mt-4 space-y-4">
+          <ElicitationForm
+            key={activeElicitation.id}
+            request={activeElicitation.request}
+            serverName={activeElicitation.serverName}
+            onAccept={(data) =>
+              respondToElicitation(activeElicitation.id, { action: 'accept', content: data })
+            }
+            onDecline={() => respondToElicitation(activeElicitation.id, { action: 'decline' })}
+            onCancel={() => respondToElicitation(activeElicitation.id, { action: 'cancel' })}
+          />
+        </div>
       )}
     </>
   );

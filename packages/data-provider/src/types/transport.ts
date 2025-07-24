@@ -19,6 +19,7 @@ import type {
 } from './runs';
 import type { TMessage, TPayload, TConversation } from '../types';
 import type { StreamContentData } from './content';
+import type { ElicitationState } from './mcp';
 import type { TAttachment } from '../schemas';
 import type { Agents } from './agents';
 import type { TFile } from './files';
@@ -151,12 +152,20 @@ export type ChatContentFrame = StreamContentData & {
   stream?: boolean;
 };
 
+/** An MCP server's `elicitation/create` request, published live to its user's stream. */
+export type ChatElicitationFrame = {
+  type: 'elicitation_created';
+  elicitationData: ElicitationState;
+  timestamp: number;
+};
+
 /** Every JSON body the server writes on the `message` event. */
 export type ChatFrame =
   | ChatCreatedFrame
   | ChatSyncFrame
   | ChatFinalFrame
   | ChatEventFrame
+  | ChatElicitationFrame
   | ChatContentFrame
   | ChatTextFrame;
 
@@ -215,6 +224,8 @@ export type ChatEvent =
   | { type: 'reasoning_label'; data: TReasoningLabelEvent }
   /** Server bookkeeping that clients deliberately do not render. */
   | { type: 'reasoning_label_attempt'; data: TReasoningLabelAttemptEvent }
+  /** No AI SDK equivalent: an MCP server asking the user for structured input. */
+  | { type: 'elicitation'; data: ElicitationState }
   /**
    * AI SDK: `text-delta`, `reasoning-delta`, `tool-input-*`, `tool-output-*`,
    * `start-step` and `finish-step`, which LibreChat carries as graph step events.

@@ -1,3 +1,4 @@
+import { activeElicitationsState, elicitationDataState } from '~/store';
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { v4 } from 'uuid';
 import { useStore, useSetAtom } from 'jotai';
@@ -973,6 +974,8 @@ export default function useResumableSSE(
   const setSubmission = useSetRecoilState(store.submissionByIndex(runIndex));
   const setShowStopButton = useSetRecoilState(store.showStopButtonByIndex(runIndex));
   const setLiveAppliedSteerIds = useSetAtom(liveAppliedSteerIdsAtom);
+  const setActiveElicitations = useSetRecoilState(activeElicitationsState);
+  const setElicitationData = useSetRecoilState(elicitationDataState);
 
   const streamRef = useRef<AbortController | null>(null);
   /** Removes the foreground re-attach listener owned by the newest
@@ -2327,6 +2330,22 @@ export default function useResumableSSE(
 
           if (event.type === 'reasoning_label') {
             applyReasoningLabelToMessages(event.data);
+            return;
+          }
+
+          if (event.type === 'elicitation') {
+            const elicitationData = event.data;
+            setElicitationData((prev) => ({
+              ...prev,
+              [elicitationData.id]: elicitationData,
+            }));
+            const toolCallId = elicitationData.tool_call_id;
+            if (toolCallId) {
+              setActiveElicitations((prev) => ({
+                ...prev,
+                [toolCallId]: { ...elicitationData },
+              }));
+            }
             return;
           }
 
@@ -3995,6 +4014,8 @@ export default function useResumableSSE(
       clearDrainAfterAbort,
       resolveSteerChip,
       setLiveAppliedSteerIds,
+      setActiveElicitations,
+      setElicitationData,
       updateSteerChips,
       seedSteerChips,
       settleAppliedSteerParts,

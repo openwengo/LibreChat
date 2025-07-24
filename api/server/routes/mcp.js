@@ -1396,4 +1396,7 @@ router.post(
  */
 router.get('/sandbox', serveMCPSandbox);
 
+// Mount elicitation routes
+router.use('/elicitations', elicitationRouter);
+
 module.exports = router;
