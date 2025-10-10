@@ -82,6 +82,7 @@ export {
   MAX_CHAT_PROJECT_DESCRIPTION_LENGTH_CEILING,
   MAX_CHAT_PROJECT_INSTRUCTIONS_LENGTH_CEILING,
 } from './limits';
+import { authConfigSchema } from './tokenStore';
 
 /** Legacy mark-unread writers remove this catch-up watermark too. */
 export const UNSEEN_REPLY_WATERMARK = '1970-01-01T00:00:00.000Z' as const;
@@ -3841,6 +3842,7 @@ export type TToolCallPreviewsConfig = z.infer<typeof toolCallPreviewsConfigSchem
 export const configSchema = z.object({
   version: z.string(),
   permissions: z.object({ maxWriteAttempts: permissionWriteAttemptsSchema }).optional(),
+  auth: authConfigSchema.optional(),
   cache: z.boolean().default(true),
   projects: chatProjectsConfigSchema,
   ocr: ocrSchema.optional(),

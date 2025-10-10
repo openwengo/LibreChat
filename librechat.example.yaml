@@ -76,6 +76,29 @@ projects:
 #     userIdField: email
 #     userMetadataFields: [email, username, role, provider]
 #     conversationMetadataFields: [conversationId, endpoint, model, modelLabel, spec]
+# Token storage configuration (MCP OAuth tokens, etc.)
+auth:
+  tokenStore:
+    # Options: mongo | aws-parameter | aws-secrets
+    backend: mongo
+    # When using AWS backends, LibreChat can optionally encrypt tokens with encryptV2 before sending to AWS
+    encryptBeforeStore: true
+    # aws:
+    #   region: us-east-1
+    #   parameterPrefix: /librechat/{env}/mcp
+    #   secretPrefix: /librechat/{env}/mcp
+    #   retry:
+    #     maxAttempts: 3
+    #     backoffMs: 200
+    #   # Per-process caps on AWS calls; retries count against them. Defaults match the services'
+    #   # standard-throughput quotas: aws-parameter 40 reads/s and 3 writes/s, aws-secrets 50 writes/s
+    #   # (reads uncapped). Quotas are shared by the whole AWS account and region, so divide these
+    #   # across replicas, or raise them if Parameter Store higher throughput is enabled.
+    #   rateLimit:
+    #     readsPerSecond: 40
+    #     writesPerSecond: 3
+    #     # A call that would wait longer than this in the queue fails instead
+    #     maxWaitMs: 10000
 
 # File storage configuration
 # Single strategy for all file types (legacy format, still supported)

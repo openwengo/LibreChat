@@ -35,6 +35,13 @@ export * from './schemas';
 export * from './types/subagents';
 export * from './types/background';
 export * from './types/pullRequest';
+export type {
+  TTokenStoreConfig,
+  TokenStoreBackend,
+  TAwsTokenStoreConfig,
+  TAwsTokenStoreRateLimit,
+  TAuthConfig,
+} from './tokenStore';
 
 export type TMessages = TMessage[];
 

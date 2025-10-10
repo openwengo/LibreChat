@@ -1149,6 +1149,31 @@ describe('configSchema fileListLimit', () => {
   });
 });
 
+describe('configSchema auth.tokenStore.aws.rateLimit', () => {
+  const parse = (rateLimit: object) =>
+    configSchema.safeParse({
+      version: '1.3.7',
+      auth: { tokenStore: { backend: 'aws-parameter', aws: { rateLimit } } },
+    });
+
+  it('accepts fractional per-replica rates and a zero queue wait', () => {
+    const result = parse({ readsPerSecond: 13.3, writesPerSecond: 0.75, maxWaitMs: 0 });
+    expect(result.success).toBe(true);
+    expect(result.data?.auth?.tokenStore?.aws?.rateLimit).toEqual({
+      readsPerSecond: 13.3,
+      writesPerSecond: 0.75,
+      maxWaitMs: 0,
+    });
+  });
+
+  it.each([{ readsPerSecond: 0 }, { writesPerSecond: -1 }, { maxWaitMs: 1.5 }])(
+    'rejects %o',
+    (rateLimit) => {
+      expect(parse(rateLimit).success).toBe(false);
+    },
+  );
+});
+
 describe('configSchema skillSync', () => {
   it('accepts a GitHub skill sync source with explicit paths and credential key', () => {
     const result = configSchema.safeParse({
