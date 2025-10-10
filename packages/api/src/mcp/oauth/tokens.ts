@@ -13,8 +13,10 @@ import type { MCPOAuthTokens, ExtendedOAuthTokens, OAuthStoredClientMetadata } f
 import type { FlowLease, FlowStateManager } from '~/flow/manager';
 import { getRefreshTokenExpiresIn, normalizeExpiresIn } from '~/oauth/expiry';
 import { getSafeOAuthError, isExpiredGrantMessage } from './errors';
+import { extractEncryptedFlag } from './storage/awsUtils';
 import { getSafeErrorMetadata } from '~/utils/errors';
 import { isInvalidClientMessage } from '~/mcp/utils';
+import { getMCPOAuthNamespace } from './scope';
 import { isSystemUserId } from '~/mcp/enum';
 
 export class ReauthenticationRequiredError extends Error {
@@ -144,23 +146,27 @@ interface GetTokensParams {
   flowManager?: Pick<FlowStateManager, 'getLeaseGeneration' | 'acquireLease'>;
 }
 
+/** Keyed by deployment namespace too: deployments sharing a lease store hold separate credentials. */
 export const getMCPOAuthLeaseId = (
   userId: string,
   serverName: string,
   tenantId: string | undefined = getTenantId(),
-): string => JSON.stringify([tenantId ?? '', userId, serverName]);
+): string => JSON.stringify([getMCPOAuthNamespace(), tenantId ?? '', userId, serverName]);
 
 /**
  * Lease that serializes refresh-token redemption for one stored credential across replicas.
  *
- * Keyed by what is stored — tenant, user, server name — and deliberately *not* by the caller's
- * OAuth binding scope, even though the process-local single-flight key carries it. The refresh
- * record lives at `mcp:<serverName>:refresh`, with no binding in its identifier, and
- * `assertCredentialSetBinding` compares only `credential_set_id`, so a config change that moves the
- * binding digest without invalidating the stored credential still permits refresh. Scoping this
- * lease by that digest would then hand two replicas different locks over one stored token during a
- * rolling config change, which is the concurrency the lease exists to remove. The scope stays where
- * it decides which callers may share a returned result, not which redemptions may run at once.
+ * Keyed by what is stored — deployment namespace, tenant, user, server name — and deliberately
+ * *not* by the caller's OAuth binding scope, even though the process-local single-flight key
+ * carries it. Scoped token methods keep the refresh record at
+ * `mcp:<namespace>:<serverName>:refresh`, so deployments sharing one lease store never wait on
+ * each other's flight over credentials they do not share. The identifier carries no binding, and
+ * `assertCredentialSetBinding` compares only `credential_set_id`, so a config change that moves
+ * the binding digest without invalidating the stored credential still permits refresh. Scoping
+ * this lease by that digest would then hand two replicas different locks over one stored token
+ * during a rolling config change, which is the concurrency the lease exists to remove. The scope
+ * stays where it decides which callers may share a returned result, not which redemptions may run
+ * at once.
  *
  * Distinct from `getMCPOAuthLeaseId`: that lease is the teardown/persistence fence taken *inside* a
  * redemption, so one shared key would make a redemption wait on a lease it already holds.
@@ -169,7 +175,8 @@ export const getMCPOAuthRefreshFlightLeaseId = (
   userId: string,
   serverName: string,
   tenantId: string | undefined = getTenantId(),
-): string => JSON.stringify(['refresh', tenantId ?? '', userId, serverName]);
+): string =>
+  JSON.stringify(['refresh', getMCPOAuthNamespace(), tenantId ?? '', userId, serverName]);
 
 /**
  * Reads the `exp` claim (RFC 7519 §4.1.4 / RFC 9068) from a JWT-format access
@@ -208,13 +215,13 @@ function getTokenMetadata(tokenData: IToken | null | undefined): Record<string, 
   return { ...(tokenData.metadata as unknown as Record<string, unknown>) };
 }
 
-function getCredentialSetId(tokenData: IToken | null | undefined): string | undefined {
+export function getCredentialSetId(tokenData: IToken | null | undefined): string | undefined {
   const value = getTokenMetadata(tokenData).credential_set_id;
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
 /** Pre-upgrade records bound consent to their last credential generation. */
-function getAuthorizationId(record: IToken): string | undefined {
+export function getAuthorizationId(record: IToken): string | undefined {
   const metadata = getTokenMetadata(record);
   const value = metadata.authorization_id ?? metadata.credential_set_id;
   return typeof value === 'string' && value.length > 0 ? value : undefined;
@@ -254,6 +261,20 @@ export interface StoredAuthorization {
 }
 
 export class MCPTokenStorage {
+  private static encryptTokens = true;
+
+  static setEncryptionPreference(shouldEncrypt: boolean): void {
+    this.encryptTokens = shouldEncrypt;
+  }
+
+  private static async encodeToken(token: string): Promise<string> {
+    return this.encryptTokens ? encryptV2(token) : token;
+  }
+
+  private static async decodeToken(token: IToken): Promise<string> {
+    return extractEncryptedFlag(token.metadata) ? decryptV2(token.token) : token.token;
+  }
+
   /**
    * Process-local in-flight refresh-token redemptions, keyed by
    * `tenantId:userId:serverName:bindingScope`. Every code path that redeems a refresh token
@@ -506,7 +527,7 @@ export class MCPTokenStorage {
       }
 
       const clientInfo = JSON.parse(
-        await decryptV2(clientInfoData.token),
+        await this.decodeToken(clientInfoData),
       ) as OAuthClientInformation;
       try {
         validateClientBinding(clientInfo, getTokenMetadata(clientInfoData));
@@ -558,7 +579,7 @@ export class MCPTokenStorage {
       return (
         credentialSetId != null &&
         getCredentialSetId(tokenData) === credentialSetId &&
-        (await decryptV2(tokenData.token)) === accessToken
+        (await this.decodeToken(tokenData)) === accessToken
       );
     } catch (error) {
       logger.warn(`${this.getLogPrefix(userId, serverName)} Failed to verify cached access token`, {
@@ -736,10 +757,11 @@ export class MCPTokenStorage {
         throw new ReauthenticationRequiredError(serverName, 'binding');
       }
 
-      const tokenMetadata = {
+      const generation = {
         credential_set_id: credentialSetId,
         authorization_id: authorizationId,
       };
+      const tokenMetadata = { ...generation, encrypted: this.encryptTokens };
       const updateIfCurrent = async (
         existingToken: IToken,
         type: string,
@@ -822,7 +844,7 @@ export class MCPTokenStorage {
       const plannedWrites: PlannedTokenWrite[] = [];
 
       // Encrypt and store access token
-      const encryptedAccessToken = await encryptV2(tokens.access_token);
+      const encryptedAccessToken = await this.encodeToken(tokens.access_token);
 
       logger.debug(
         `${logPrefix} Token expires_in: ${'expires_in' in tokens ? tokens.expires_in : 'N/A'}, expires_at: ${'expires_at' in tokens ? tokens.expires_at : 'N/A'}`,
@@ -906,7 +928,7 @@ export class MCPTokenStorage {
         logger.debug(
           `${logPrefix} New refresh token received from OAuth server, will store/update`,
         );
-        const encryptedRefreshToken = await encryptV2(tokens.refresh_token);
+        const encryptedRefreshToken = await this.encodeToken(tokens.refresh_token);
         const refreshLifetime = getRefreshTokenExpiresIn(tokens as ExtendedOAuthTokens);
         const refreshTokenExpiry = refreshLifetime
           ? new Date(Date.now() + refreshLifetime * 1000)
@@ -953,7 +975,7 @@ export class MCPTokenStorage {
           client_id: clientInfo.client_id,
           has_client_secret: !!clientInfo.client_secret,
         });
-        const encryptedClientInfo = await encryptV2(JSON.stringify(clientInfo));
+        const encryptedClientInfo = await this.encodeToken(JSON.stringify(clientInfo));
 
         const clientInfoData = {
           userId,
@@ -1017,7 +1039,7 @@ export class MCPTokenStorage {
       const storedTokens: MCPOAuthTokens = {
         ...restTokens,
         ...(expiresIn !== undefined ? { expires_in: expiresIn } : {}),
-        ...tokenMetadata,
+        ...generation,
         obtained_at:
           'obtained_at' in tokens && typeof tokens.obtained_at === 'number'
             ? tokens.obtained_at
@@ -1777,7 +1799,7 @@ export class MCPTokenStorage {
           identifier: `${identifier}:client`,
         });
         if (clientInfoData) {
-          const decryptedClientInfo = await decryptV2(clientInfoData.token);
+          const decryptedClientInfo = await this.decodeToken(clientInfoData);
           clientInfo = JSON.parse(decryptedClientInfo);
           logger.debug(`${logPrefix} Retrieved client info:`, {
             client_id: clientInfo.client_id,
@@ -1827,7 +1849,7 @@ export class MCPTokenStorage {
           new Error('OAuth credential changed before redemption'),
         );
       }
-      const decryptedRefreshToken = await decryptV2(refreshTokenData.token);
+      const decryptedRefreshToken = await this.decodeToken(refreshTokenData);
 
       const metadata = {
         userId,
@@ -2157,7 +2179,7 @@ export class MCPTokenStorage {
       throw new ReauthenticationRequiredError(serverName, 'binding');
     }
 
-    const decryptedAccessToken = await decryptV2(accessTokenData.token);
+    const decryptedAccessToken = await this.decodeToken(accessTokenData);
 
     /** Get refresh token if available */
     const refreshTokenData = await findToken({
@@ -2187,7 +2209,7 @@ export class MCPTokenStorage {
     };
 
     if (refreshTokenData && getCredentialSetId(refreshTokenData) === credentialSetId) {
-      tokens.refresh_token = await decryptV2(refreshTokenData.token);
+      tokens.refresh_token = await this.decodeToken(refreshTokenData);
     } else if (refreshTokenData) {
       logger.warn(`${logPrefix} Ignoring refresh token from a different OAuth credential set`);
     }
@@ -2218,7 +2240,7 @@ export class MCPTokenStorage {
       return null;
     }
 
-    const tokenData = await decryptV2(clientInfoData.token);
+    const tokenData = await this.decodeToken(clientInfoData);
     const clientInfo = JSON.parse(tokenData);
 
     const clientMetadata = getTokenMetadata(clientInfoData);

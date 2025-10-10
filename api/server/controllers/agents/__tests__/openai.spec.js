@@ -175,6 +175,8 @@ jest.mock('@librechat/agents', () => ({
 
 const mockPrepareKeyGrant = jest.fn(async () => undefined);
 const mockIsGranted = jest.fn(() => false);
+jest.mock('~/server/services/TokenStore', () => ({ getToolApprovalStorage: () => ({}) }));
+
 jest.mock('~/server/services/ApiKeys/grants', () => ({
   prepare: (...args) => mockPrepareKeyGrant(...args),
 }));

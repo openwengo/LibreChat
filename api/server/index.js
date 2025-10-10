@@ -150,6 +150,7 @@ const {
   rederiveEndpoints,
   loadCustomConfig,
 } = require('./services/Config');
+const { initializeTokenStore } = require('./services/TokenStore');
 const staticCache = require('./utils/staticCache');
 const noIndex = require('./middleware/noIndex');
 const agentEventMethods = require('~/models');
@@ -302,6 +303,7 @@ const startServer = async () => {
     stopCodeEnvironmentLifecycleReconciler,
     { phase: 'pre-drain' },
   );
+  initializeTokenStore(appConfig);
   startCodeEnvironmentLifecycleReconciler({ mongoose, getAppConfig, idleCeilingMs });
   await startRuntime(app, appConfig);
   initializeGitHubSkillSync(appConfig);

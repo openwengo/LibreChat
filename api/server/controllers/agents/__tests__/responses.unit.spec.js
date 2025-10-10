@@ -685,6 +685,8 @@ jest.mock('~/server/services/Files/Code/process', () => ({
 const mockUpdateBalance = jest.fn().mockResolvedValue({});
 const mockBulkInsertTransactions = jest.fn().mockResolvedValue(undefined);
 
+jest.mock('~/server/services/TokenStore', () => ({ getToolApprovalStorage: () => ({}) }));
+
 jest.mock('~/server/services/Agents/balance', () => ({
   admit: jest.fn().mockResolvedValue(undefined),
   takeDecision: jest.fn().mockResolvedValue(undefined),

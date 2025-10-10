@@ -16,3 +16,6 @@ export * from './publication';
 export * from './durable';
 export * from './callback';
 export * from './errors';
+export { configureTokenStore, deferTokenStore } from './tokenStoreFactory';
+export { createTokenStoreCredentialReader } from './storage/credentials';
+export { createTokenStoreErasureMethods } from './storage/erasure';

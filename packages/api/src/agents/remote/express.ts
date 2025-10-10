@@ -125,6 +125,8 @@ export interface RemoteAgentWiring extends AppDeps, AppInitialization {
     MCPStrictDeps &
     Parameters<typeof createChatCompletionOutput>[0]['storage'] &
     ResponseRuntimeStorage;
+  /** Approvals that pin sign-ins kept outside `db`, such as in a configured MCP token store. */
+  toolApprovalStorage?: ResponseRuntimeOptions['toolApprovalStorage'];
   filterFilesByAgentAccess(
     params: FileAccessParams & { resourceType: ResourceType },
   ): ReturnType<FileAccessFilter>;
@@ -442,7 +444,7 @@ function bindResponsesOutput(
         jobs: GenerationJobManager,
         pluginHookSource: getPluginHookSource(),
         getMessage: wiring.db.getMessage,
-        toolApprovalStorage: wiring.db,
+        toolApprovalStorage: wiring.toolApprovalStorage ?? wiring.db,
         addConvoToolApprovalAllows: wiring.db.addConvoToolApprovalAllows,
         skillLearningDeps: wiring.skillLearningDeps,
         getAgentApiKeyById: wiring.db.getAgentApiKeyById,

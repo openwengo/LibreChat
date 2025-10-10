@@ -99,11 +99,34 @@ describe('MCPOAuthHandler - Configurable OAuth Metadata', () => {
   });
 
   describe('Flow IDs', () => {
-    it('should tenant-scope OAuth flow IDs and parse the owning user', () => {
-      const flowId = MCPOAuthHandler.generateFlowId('user-123', 'test-server', 'tenant/a');
+    it('should tenant-scope OAuth flow IDs within the deployment namespace', () => {
+      const previousNamespace = process.env.MCP_OAUTH_NAMESPACE;
+      process.env.MCP_OAUTH_NAMESPACE = 'test-deployment';
+      try {
+        const flowId = MCPOAuthHandler.generateFlowId('user-123', 'test-server', 'tenant/a');
 
-      expect(flowId).toBe('tenant:tenant%2Fa:user-123:test-server');
-      expect(MCPOAuthHandler.parseFlowId(flowId)).toEqual({
+        expect(flowId).toBe('test-deployment:tenant:tenant%2Fa:user-123:test-server');
+        expect(MCPOAuthHandler.parseFlowId(flowId)).toEqual({
+          namespace: 'test-deployment',
+          tenantId: 'tenant/a',
+          userId: 'user-123',
+          serverName: 'test-server',
+        });
+        expect(MCPOAuthHandler.isFlowOwnedByUser(flowId, 'user-123')).toBe(true);
+
+        process.env.MCP_OAUTH_NAMESPACE = 'other-deployment';
+        expect(MCPOAuthHandler.isFlowOwnedByUser(flowId, 'user-123')).toBe(false);
+      } finally {
+        if (previousNamespace === undefined) {
+          delete process.env.MCP_OAUTH_NAMESPACE;
+        } else {
+          process.env.MCP_OAUTH_NAMESPACE = previousNamespace;
+        }
+      }
+    });
+
+    it('should parse legacy tenant-scoped OAuth flow IDs', () => {
+      expect(MCPOAuthHandler.parseFlowId('tenant:tenant%2Fa:user-123:test-server')).toEqual({
         tenantId: 'tenant/a',
         userId: 'user-123',
         serverName: 'test-server',
@@ -557,6 +580,21 @@ describe('MCPOAuthHandler - Configurable OAuth Metadata', () => {
           }),
         }),
       );
+    });
+
+    it('should use a random OAuth state distinct from the flow ID', async () => {
+      const result = await MCPOAuthHandler.initiateOAuthFlow(
+        mockServerName,
+        mockServerUrl,
+        mockUserId,
+        {},
+        baseConfig,
+      );
+
+      expect(new URL(result.authorizationUrl).searchParams.get('state')).toBe(
+        result.flowMetadata.state,
+      );
+      expect(result.flowMetadata.state).not.toBe(result.flowId);
     });
 
     it('should use custom grant_types_supported when provided', async () => {

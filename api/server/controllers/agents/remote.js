@@ -37,6 +37,7 @@ const { filterFilesByAgentAccess } = require('~/server/services/Files/permission
 const { titleTasks } = require('~/server/services/Endpoints/agents/titles');
 const { getStrategyFunctions } = require('~/server/services/Files/strategies');
 const { createRunFileBindings } = require('~/server/services/Files/runFiles');
+const { getToolApprovalStorage } = require('~/server/services/TokenStore');
 const balance = require('~/server/services/Agents/balance');
 const keyRuns = require('~/server/services/Agents/keyRuns');
 const { getAppConfig, getEndpointsConfig } = require('~/server/services/Config');
@@ -47,6 +48,7 @@ const db = require('~/models');
 /** What runs of the remote agent API use of this app, bound to one request at a time. */
 module.exports = createRemoteAgentPorts({
   db,
+  toolApprovalStorage: getToolApprovalStorage(),
   proxy: process.env.PROXY,
   titles: { tasks: titleTasks, env: process.env },
   keyRuns,

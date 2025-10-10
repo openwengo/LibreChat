@@ -3,15 +3,13 @@ const { CacheKeys } = require('librechat-data-provider');
 const { changeCredentials } = require('~/server/services/initializeOAuthReconnectManager');
 const { getFlowStateManager, getMCPManager, getMCPServersRegistry } = require('~/config');
 const { getGraphApiToken } = require('~/server/services/GraphTokenService');
+const { tokenStoreMethods } = require('~/server/services/TokenStore');
 const getLogStores = require('~/cache/getLogStores');
 const db = require('~/models');
 
 module.exports = {
   db: {
-    findToken: db.findToken,
-    updateToken: db.updateToken,
-    createToken: db.createToken,
-    deleteTokens: db.deleteTokens,
+    ...tokenStoreMethods,
     findPluginAuthsByKeys: db.findPluginAuthsByKeys,
   },
   getManager: getMCPManager,

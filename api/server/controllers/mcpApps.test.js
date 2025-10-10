@@ -27,11 +27,8 @@ jest.mock('~/server/services/OpenIDSessionRefresh', () => ({
 }));
 jest.mock('~/models', () => ({
   findPluginAuthsByKeys: jest.fn(),
-  findToken: jest.fn(),
-  createToken: jest.fn(),
-  updateToken: jest.fn(),
-  deleteTokens: jest.fn(),
 }));
+jest.mock('~/server/services/TokenStore', () => ({ tokenStoreMethods: { deferred: true } }));
 jest.mock('~/cache', () => ({ getLogStores: jest.fn() }));
 jest.mock('~/server/services/MCPAuthorizationFenceRetry', () => ({
   clearMCPAuthorizationFenceRetry: jest.fn(),
@@ -44,6 +41,7 @@ const { createMCPAppsController, createMCPSession } = require('@librechat/api');
 const { getMCPManager, getFlowStateManager, getMCPServersRegistry } = require('~/config');
 const { getAppConfig, invalidateCachedTools } = require('~/server/services/Config');
 const { createOpenIDSessionTokenProvider } = require('~/server/services/OpenIDSessionRefresh');
+const { tokenStoreMethods } = require('~/server/services/TokenStore');
 const models = require('~/models');
 const { getLogStores } = require('~/cache');
 const {
@@ -120,12 +118,7 @@ describe('MCP Apps controller wiring', () => {
     });
     expect(resolveCachedAppServerConfig).toHaveBeenCalledWith(cachedArgs);
     expect(dependencies.findPluginAuthsByKeys).toBe(models.findPluginAuthsByKeys);
-    expect(session.tokenMethods).toEqual({
-      findToken: models.findToken,
-      createToken: models.createToken,
-      updateToken: models.updateToken,
-      deleteTokens: models.deleteTokens,
-    });
+    expect(session.tokenMethods).toBe(tokenStoreMethods);
     expect(session).toMatchObject({
       createOpenIDSessionTokenProvider,
       invalidateRecoveryGeneration: invalidateCachedTools,

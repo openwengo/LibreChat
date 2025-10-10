@@ -34,6 +34,7 @@ import {
   selectRegistrationAuthMethod,
   inferClientAuthMethod,
 } from './methods';
+import { buildMCPOAuthFlowId, isMCPOAuthFlowOwnedByUser, parseMCPOAuthFlowId } from './scope';
 import { getSafeOAuthError, getSafeOAuthErrorCode, isExpiredGrantMessage } from './errors';
 import { isSSRFTarget, resolveHostnameSSRF, isOAuthUrlAllowed } from '~/auth';
 import { getRefreshTokenExpiresIn, normalizeExpiresIn } from '~/oauth/expiry';
@@ -1431,7 +1432,7 @@ export class MCPOAuthHandler {
   static async completeOAuthFlow(
     flowId: string,
     authorizationCode: string,
-    flowManager: FlowStateManager<MCPOAuthTokens>,
+    flowManager: FlowStateManager<MCPOAuthTokens | null>,
     oauthHeaders: Record<string, string>,
     persistBeforeComplete?: (
       tokens: MCPOAuthTokens,
@@ -1441,7 +1442,7 @@ export class MCPOAuthHandler {
     expectedAttempt?: { createdAt: number; state: string },
     proxy?: MCPServerProxy,
   ): Promise<MCPOAuthTokens> {
-    let observedFlowState: FlowState<MCPOAuthTokens> | null = null;
+    let observedFlowState: FlowState<MCPOAuthTokens | null> | null = null;
     try {
       /** Flow state which contains our metadata */
       const flowState = await flowManager.getFlowState(flowId, this.FLOW_TYPE);
@@ -1638,7 +1639,7 @@ export class MCPOAuthHandler {
    */
   static async getFlowState(
     flowId: string,
-    flowManager: FlowStateManager<MCPOAuthTokens>,
+    flowManager: FlowStateManager<MCPOAuthTokens | null>,
   ): Promise<MCPOAuthFlowMetadata | null> {
     const flowState = await flowManager.getFlowState(flowId, this.FLOW_TYPE);
     if (!flowState) {
@@ -1647,54 +1648,20 @@ export class MCPOAuthHandler {
     return flowState.metadata as MCPOAuthFlowMetadata;
   }
 
+  static parseFlowId(flowId: string): ReturnType<typeof parseMCPOAuthFlowId> {
+    return parseMCPOAuthFlowId(flowId);
+  }
+
+  static isFlowOwnedByUser(flowId: string, userId: string): boolean {
+    return isMCPOAuthFlowOwnedByUser(flowId, userId);
+  }
+
   /**
    * Generates a flow ID for the OAuth flow
    * @returns Consistent ID so concurrent requests share the same flow
    */
   public static generateFlowId(userId: string, serverName: string, tenantId?: string): string {
-    const flowId = `${userId}:${serverName}`;
-    if (!tenantId) {
-      return flowId;
-    }
-    return `tenant:${encodeURIComponent(tenantId)}:${flowId}`;
-  }
-
-  public static parseFlowId(
-    flowId: string,
-  ): { userId: string; serverName: string; tenantId?: string } | null {
-    const parts = flowId.split(':');
-    if (parts[0] === 'tenant') {
-      if (parts.length < 4 || !parts[1] || !parts[2]) {
-        return null;
-      }
-      let tenantId: string;
-      try {
-        tenantId = decodeURIComponent(parts[1]);
-      } catch {
-        return null;
-      }
-      const serverName = parts.slice(3).join(':');
-      if (!serverName) {
-        return null;
-      }
-      return {
-        tenantId,
-        userId: parts[2],
-        serverName,
-      };
-    }
-
-    if (parts.length < 2 || !parts[0]) {
-      return null;
-    }
-    const serverName = parts.slice(1).join(':');
-    if (!serverName) {
-      return null;
-    }
-    return {
-      userId: parts[0],
-      serverName,
-    };
+    return buildMCPOAuthFlowId(userId, serverName, tenantId);
   }
 
   /**

@@ -7,14 +7,14 @@ const {
   clearMCPAuthorizationFenceRetry,
   persistMCPAuthorizationFenceRetry,
 } = require('~/server/services/MCPAuthorizationFenceRetry');
-const { findToken, createToken, updateToken, deleteTokens } = require('~/models');
+const { tokenStoreMethods } = require('~/server/services/TokenStore');
 const { getLogStores } = require('~/cache');
 
 module.exports = createMCPSession({
   getManager: getMCPManager,
   getRegistry: getMCPServersRegistry,
   getFlowManager: () => getFlowStateManager(getLogStores(CacheKeys.FLOWS)),
-  tokenMethods: { findToken, createToken, updateToken, deleteTokens },
+  tokenMethods: tokenStoreMethods,
   invalidateRecoveryGeneration: invalidateCachedTools,
   persistPublicationRetry: persistMCPAuthorizationFenceRetry,
   clearPublicationRetry: clearMCPAuthorizationFenceRetry,

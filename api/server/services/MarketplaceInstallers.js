@@ -14,6 +14,7 @@ const { createAgentForRequest, getAgentToolFilterDeps } = require('~/server/cont
 const { createMCPPermissionContext } = require('~/server/services/MCP');
 const { deleteSkillById } = require('~/server/services/Skills/deletion');
 const { maybeUninstallOAuthMCP } = require('~/server/services/MCP/oauthCleanup');
+const { getErasureTokenMethods } = require('~/server/services/TokenStore');
 const { getLogStores } = require('~/cache');
 const { domainParser } = require('~/server/services/ActionService');
 const { distributedLock } = require('~/cache/distributedLock');
@@ -21,7 +22,11 @@ const db = require('~/models');
 
 /** The Marketplace v2 installer for each kind, shared by the install routes and the repair sweep. */
 const { installers, listingMCP } = createMarketplaceInstallers({
-  db,
+  db: {
+    ...db,
+    /** Sign-ins are listed by the store that holds them. */
+    findMCPServerOAuthTokenUserIdPage: getErasureTokenMethods().findMCPServerOAuthTokenUserIdPage,
+  },
   domainParser,
   grantPermission,
   checkPermission,

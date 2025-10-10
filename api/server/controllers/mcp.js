@@ -55,6 +55,7 @@ const { getResourcePermissionsMap } = require('~/server/services/PermissionServi
 const { hasCapability } = require('~/server/middleware/roles/capabilities');
 const { getMCPManager, getMCPServersRegistry } = require('~/config');
 const db = require('~/models');
+const { getTokenStoreMethods } = require('~/server/services/TokenStore');
 
 const auditMCPServer = createMCPServerAuditor({ recordAuditEntry: db.recordAuditEntry });
 
@@ -624,13 +625,11 @@ const deleteMCPServerController = async (req, res, uninstallOAuthMCP) => {
     );
     const tokenIdentifier = `mcp:${serverName}`;
     const getTokenUserIds = () =>
-      mongoose.models.Token
-        ? mongoose.models.Token.distinct('userId', {
-            identifier: {
-              $in: [tokenIdentifier, `${tokenIdentifier}:client`, `${tokenIdentifier}:refresh`],
-            },
-          })
-        : Promise.resolve([]);
+      getTokenStoreMethods().listTokenUserIds([
+        tokenIdentifier,
+        `${tokenIdentifier}:client`,
+        `${tokenIdentifier}:refresh`,
+      ]);
     const getAclEntries = () =>
       existingConfig?.dbId && mongoose.models.AclEntry
         ? mongoose.models.AclEntry.find({

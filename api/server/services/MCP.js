@@ -1,3 +1,4 @@
+const { tokenStoreMethods, getTokenStoreMethods } = require('~/server/services/TokenStore');
 const { tool } = require('@librechat/agents/langchain/tools');
 const { logger, getTenantId } = require('@librechat/data-schemas');
 const { Providers, Constants: AgentConstants } = require('@librechat/agents');
@@ -72,7 +73,6 @@ const {
   getMCPManager,
 } = require('~/config');
 const db = require('~/models');
-const { findToken, createToken, updateToken, deleteTokens } = db;
 const { getGraphApiToken } = require('./GraphTokenService');
 const { exchangeOboToken } = require('./OboTokenService');
 const { createOboTrustChecker } = require('./OboPolicyService');
@@ -1205,12 +1205,7 @@ function createToolInstance({
           customUserVars,
           findPluginAuthsByKeys: db.findPluginAuthsByKeys,
           flowManager,
-          tokenMethods: {
-            findToken,
-            createToken,
-            updateToken,
-            deleteTokens,
-          },
+          tokenMethods: getTokenStoreMethods(),
           onOAuthCredentialsChanging: createMCPOAuthCredentialsChanging(mcpManager, {
             invalidateRecoveryGeneration: invalidateCachedTools,
             persistPublicationRetry: persistMCPAuthorizationFenceRetry,
@@ -1466,7 +1461,7 @@ async function checkOAuthFlowStatus(userId, serverName, tenantId = getTenantId()
 }
 
 const authorizationDeps = {
-  findToken,
+  findToken: tokenStoreMethods.findToken,
   graphTokenResolver: getGraphApiToken,
   resolveAllowlists: (scope) => getMCPServersRegistry().resolveAllowlists(scope),
 };

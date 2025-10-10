@@ -36,6 +36,11 @@ const { CacheKeys } = require('librechat-data-provider');
 const { getFlowStateManager } = require('~/config');
 const getLogStores = require('~/cache/getLogStores');
 const { getAppConfig } = require('~/server/services/Config');
+const {
+  initializeTokenStore,
+  getTokenStoreMethods,
+  getErasureTokenMethods,
+} = require('~/server/services/TokenStore');
 const { processDeleteRequest } = require('~/server/services/Files/process');
 const { getStrategyFunctions } = require('~/server/services/Files/strategies');
 const { invalidateCachedTools } = require('~/server/services/Config/getCachedTools');
@@ -65,6 +70,8 @@ async function gracefulExit(code = 0) {
   await initializeFavorites(
     await require('~/server/services/Config/loadCustomConfig')(false, { storageSelection: true }),
   );
+  /** MCP OAuth credentials are erased from the store the deployment keeps them in. */
+  initializeTokenStore(await getAppConfig({ baseOnly: true }));
 
   console.purple('---------------');
   console.purple('Deleting a user and all related data');
@@ -240,6 +247,7 @@ async function gracefulExit(code = 0) {
         },
         {
           ...methods,
+          ...getErasureTokenMethods(),
           openCheckpointDeletion,
           deleteSharedLinks: (id) => deleteAllSharedLinksWithCleanup(id, { awaitCleanup: true }),
           deleteSubscriptions: (id) => createSubscriptions(mongoose).purge(id),
@@ -259,7 +267,7 @@ async function gracefulExit(code = 0) {
           /** Server names are unique per tenant, so these lookups stay in the deleted user's tenant. */
           findMCPServerOAuthTokenUserIds: (serverName, tenantId) =>
             runInUserTenant(async () =>
-              methods.findMCPServerOAuthTokenUserIds(serverName, tenantId),
+              getErasureTokenMethods().findMCPServerOAuthTokenUserIds(serverName, tenantId),
             ),
           findMCPServerViewerEntries: (serverId) =>
             runInUserTenant(async () => methods.findMCPServerViewerEntries(serverId)),
@@ -305,8 +313,8 @@ async function gracefulExit(code = 0) {
                     flowManager: getFlowStateManager(getLogStores(CacheKeys.FLOWS)),
                     oauthHandler: MCPOAuthHandler,
                     tokenStorage: MCPTokenStorage,
-                    findToken: methods.findToken,
-                    deleteTokens: methods.deleteTokens,
+                    findToken: getTokenStoreMethods().findToken,
+                    deleteTokens: getTokenStoreMethods().deleteTokens,
                     getServerConfig: async () => undefined,
                     isRegisteredOAuthServer: async () => false,
                   },

@@ -48,6 +48,8 @@ export type {
   OwnedRunGrant,
   SubscriptionGrantStorage,
 } from './runGrant';
+export { createToolApprovalGrantMethods } from './toolApprovalGrant';
+export type { OAuthCredentialReader, OAuthCredentialRecord } from './toolApprovalGrant';
 import type {
   FileMethods,
   FileOwnerScope,
@@ -87,7 +89,12 @@ import {
   DEFAULT_SESSION_EXPIRY,
   type UserMethods,
 } from './user';
-import { createTokenMethods, type TokenMethods } from './token';
+import {
+  createTokenMethods,
+  createTokenUserMethods,
+  type TokenMethods,
+  type TokenUserMethods,
+} from './token';
 import { createTokenListMethods, type TokenListMethods } from './tokenList';
 import { createRoleMethods, RoleConflictError, RoleDeletionError } from './role';
 import { createKeyMethods, type KeyDeps, type KeyMethods } from './key';
@@ -409,6 +416,7 @@ export type AllMethods = {
   SessionMethods &
   TokenMethods &
   TokenListMethods &
+  TokenUserMethods &
   RefreshTokenBridgeMethods &
   OpenIDRefreshFlightMethods &
   RunBudgetMethods &
@@ -704,6 +712,7 @@ export function createMethods(
     ...createSessionMethods(mongoose),
     ...createTokenMethods(mongoose),
     ...createTokenListMethods(mongoose),
+    ...createTokenUserMethods(mongoose),
     ...createRefreshTokenBridgeMethods(mongoose),
     ...createOpenIDRefreshFlightMethods(mongoose),
     ...createResourceLockMethods(mongoose),
@@ -852,6 +861,7 @@ export type {
   PasskeyMethods,
   SessionMethods,
   TokenMethods,
+  TokenUserMethods,
   RefreshTokenBridgeMethods,
   OpenIDRefreshFlightMethods,
   ResourceLockMethods,

@@ -3,11 +3,20 @@ import type { IRole } from '@librechat/data-schemas';
 import type { RemoteAgentHelpers, RemoteAgentPorts, RemoteAgentWiring } from './express';
 import type { RemoteAgentServices } from './ports';
 import { PreflightError, endMCPLoad, noteMCPLoadFailure } from '~/agents/authority/readiness';
+import { createResponseExecutionRuntime } from '../responses/runtime';
 import { resolveToolRoleGrants } from '~/tools/rolePermissions';
 import { ContentFilterError } from '~/middleware/contentFilter';
 import { getMCPRequestContext } from '~/mcp/request';
 import { createRemoteAgentPorts } from './express';
 import { getRequestMemories } from '../memory';
+
+jest.mock('../responses/runtime', () => {
+  const actual = jest.requireActual<typeof import('../responses/runtime')>('../responses/runtime');
+  return {
+    ...actual,
+    createResponseExecutionRuntime: jest.fn(actual.createResponseExecutionRuntime),
+  };
+});
 
 type Http = Parameters<RemoteAgentPorts['chat']>[1];
 type Envelope = Parameters<RemoteAgentPorts['chat']>[0];
@@ -46,7 +55,7 @@ function createHttp(): Http {
 }
 
 /** Notes the request and response each of the app's functions is called with. */
-function createPorts(helpers?: RemoteAgentHelpers) {
+function createPorts(helpers?: RemoteAgentHelpers, extra?: Partial<RemoteAgentWiring>) {
   const seen = new Map<string, { req?: unknown; res?: unknown }>();
   const positional = new Set(['open', 'getEndpointModels', 'getConfigServers']);
   const note = (name: string) =>
@@ -97,9 +106,11 @@ function createPorts(helpers?: RemoteAgentHelpers) {
     filterFilesByAgentAccess,
     createRunFiles,
     getSkillToolDeps: () => ({}),
+    ...extra,
   } as unknown as RemoteAgentWiring;
   return {
     seen,
+    db: wiring.db,
     getAgent,
     getAgentWithVersionCount,
     getRoleByName,
@@ -160,6 +171,24 @@ describe('createRemoteAgentPorts', () => {
     Object.assign(http.req, { tenantId });
     Object.assign(http.req.user, { tenantId: own });
     expect(ports.chat(envelope, http).services.tenantId).toBe(expected);
+  });
+
+  it('reads tool approvals from the storage the app names, else from its database', () => {
+    const runtime = jest.mocked(createResponseExecutionRuntime);
+    const storage = {} as NonNullable<RemoteAgentWiring['toolApprovalStorage']>;
+    const open = (extra?: Partial<RemoteAgentWiring>) => {
+      const { ports, db } = createPorts(undefined, extra);
+      const { output } = ports.responses(
+        { ...envelope, protocol: 'responses' } as never,
+        createHttp(),
+      );
+      output.createRuntime({ generateResponseId: () => 'resp_1', describeFailure: String });
+      return { db, used: runtime.mock.lastCall?.[2].toolApprovalStorage };
+    };
+
+    expect(open({ toolApprovalStorage: storage }).used).toBe(storage);
+    const { db, used } = open();
+    expect(used).toBe(db);
   });
 
   it('reads an agent’s files under the remote agent permission', async () => {
