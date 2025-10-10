@@ -191,6 +191,20 @@ jest.mock('~/server/services/Schedules', () => ({
   quiesceUserSchedules: (...args) => mockQuiesceUserSchedules(...args),
 }));
 
+const mockTokenStore = {
+  deleteTokens: jest.fn().mockResolvedValue({ deletedCount: 0 }),
+  listTokenUserIds: jest.fn().mockResolvedValue([]),
+};
+jest.mock('~/server/services/TokenStore', () => ({
+  getErasureTokenMethods: () =>
+    jest
+      .requireActual('../../../../packages/api/src/mcp/oauth/storage/erasure.ts')
+      .createTokenStoreErasureMethods({
+        getStore: () => mockTokenStore,
+        deleteTokens: (...args) => jest.requireMock('~/models').deleteTokens(...args),
+      }),
+}));
+
 jest.mock('~/server/services/Config', () => ({
   getAppConfig: jest.fn().mockResolvedValue({}),
   invalidateCodeEnvironmentConfigCache: (...args) =>
@@ -375,6 +389,22 @@ describe('deleteUserController - 2FA enforcement', () => {
     );
     expect(mockCancelAgentTriggerUserDeletion).not.toHaveBeenCalled();
     expect(mockCancelAgentTriggerUserPurge).not.toHaveBeenCalled();
+  });
+
+  it('erases MCP credentials from the configured token store, then MongoDB', async () => {
+    const req = { user: { id: USER_ID, _id: USER_ID, email: 'a@b.com' }, body: {} };
+    const res = createRes();
+    mockGetUserById.mockResolvedValue({ _id: USER_ID, twoFactorEnabled: false });
+    const { deleteTokens: mongoDeleteTokens } = jest.requireMock('~/models');
+
+    await deleteUserController(req, res);
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(mockTokenStore.deleteTokens).toHaveBeenCalledWith({ userId: USER_ID });
+    expect(mongoDeleteTokens).toHaveBeenCalledWith({ userId: USER_ID });
+    expect(mockTokenStore.deleteTokens.mock.invocationCallOrder[0]).toBeLessThan(
+      mongoDeleteTokens.mock.invocationCallOrder[0],
+    );
   });
 
   it('logs the deleted account by id and tenant without the email address', async () => {

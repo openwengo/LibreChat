@@ -14,13 +14,8 @@ const {
   clearMCPAuthorizationFenceRetry,
   persistMCPAuthorizationFenceRetry,
 } = require('~/server/services/MCPAuthorizationFenceRetry');
-const {
-  findPluginAuthsByKeys,
-  findToken,
-  createToken,
-  updateToken,
-  deleteTokens,
-} = require('~/models');
+const { getTokenStoreMethods } = require('~/server/services/TokenStore');
+const { findPluginAuthsByKeys } = require('~/models');
 const { getLogStores } = require('~/cache');
 
 module.exports = createMCPAppsController({
@@ -52,7 +47,9 @@ module.exports = createMCPAppsController({
   resolveCachedAppServerConfig: (args) =>
     getMCPServersRegistry().resolveCachedAppServerConfig(args),
   findPluginAuthsByKeys,
-  tokenMethods: { findToken, createToken, updateToken, deleteTokens },
+  get tokenMethods() {
+    return getTokenStoreMethods();
+  },
   createOAuthCredentialsChanging: (req) => {
     const recoveryPolicy = req.config?.mcpSettings?.catalogRecovery;
     return (scope) =>

@@ -61,6 +61,7 @@ const {
   restoreUserSchedulesFromDeletion,
 } = require('~/server/services/Schedules');
 const { sendEmail } = require('~/server/utils');
+const { getErasureTokenMethods } = require('~/server/services/TokenStore');
 const db = require('~/models');
 
 const emailChangeService = createEmailChangeService(
@@ -145,7 +146,7 @@ const createMCPServerCleanup = (userId) => ({
   disconnectMCPServer: async (serverName) => {
     await getMCPManager()?.disconnectUserConnection(userId, serverName);
   },
-  findMCPServerOAuthTokenUserIds: db.findMCPServerOAuthTokenUserIds,
+  findMCPServerOAuthTokenUserIds: getErasureTokenMethods().findMCPServerOAuthTokenUserIds,
   findMCPServerViewerEntries: db.findMCPServerViewerEntries,
   findMCPServerViewerUserIds: db.findMCPServerViewerUserIds,
   mcpOAuth: {
@@ -433,6 +434,7 @@ const deleteUserController = async (req, res) => {
       },
       {
         ...db,
+        ...getErasureTokenMethods(),
         openCheckpointDeletion,
         deleteSharedLinks: (id) => deleteAllSharedLinksWithCleanup(id, { awaitCleanup: true }),
         deleteSubscriptions: (id) => createSubscriptions(mongoose).purge(id),

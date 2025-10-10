@@ -238,3 +238,28 @@ export function createTokenMethods(mongoose: typeof import('mongoose')): {
 }
 
 export type TokenMethods = ReturnType<typeof createTokenMethods>;
+
+/** Lists token owners by identifier, kept apart from `TokenMethods` so token stores need not list. */
+export function createTokenUserMethods(mongoose: typeof import('mongoose')) {
+  return {
+    /**
+     * User IDs holding a token under any of `identifiers`, e.g. before an MCP server is deleted.
+     * With `tenantId` (`null` for tenantless records), only owners in that tenant.
+     */
+    async findTokenUserIds(
+      identifiers: readonly string[],
+      options?: { tenantId?: string | null },
+    ): Promise<string[]> {
+      if (identifiers.length === 0) {
+        return [];
+      }
+      const userIds: unknown[] = await mongoose.models.Token.distinct('userId', {
+        identifier: { $in: identifiers },
+        ...(options?.tenantId !== undefined && { tenantId: options.tenantId }),
+      });
+      return userIds.map(String);
+    },
+  };
+}
+
+export type TokenUserMethods = ReturnType<typeof createTokenUserMethods>;

@@ -27,6 +27,7 @@ const { processDeleteRequest } = require('~/server/services/Files/process');
 const { invalidateCachedTools } = require('~/server/services/Config/getCachedTools');
 const { getMCPManager, getMCPServersRegistry } = require('~/config');
 const { maybeUninstallOAuthMCP } = require('~/server/services/MCP/oauthCleanup');
+const { getErasureTokenMethods } = require('~/server/services/TokenStore');
 const subagentThreadTaskStore = require('~/server/services/Endpoints/agents/subagentThreadStore');
 const {
   quiesceUserSchedules,
@@ -44,7 +45,7 @@ const router = express.Router();
 const resolveErasure = createErasureResolver({
   withTenant: (tenantId, operation) =>
     tenantId ? tenantStorage.run({ tenantId }, operation) : runAsSystem(operation),
-  db,
+  db: { ...db, ...getErasureTokenMethods() },
   getAppConfig,
   getMCPManager,
   processDeleteRequest,

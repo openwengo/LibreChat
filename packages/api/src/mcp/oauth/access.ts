@@ -1,6 +1,9 @@
 import { MCPOAuthHandler } from './handler';
 
-/** HTTP flow readers must never expose internal system credentials. */
+/**
+ * HTTP flow readers must never expose internal system credentials, nor another deployment's
+ * flows: ownership is checked within this deployment's OAuth namespace.
+ */
 export function canAccessMCPOAuthFlow(flowId: string, userId: string, tenantId?: string): boolean {
   const parsed = MCPOAuthHandler.parseFlowId(flowId);
   if (!parsed || parsed.userId === 'system') {
@@ -9,5 +12,5 @@ export function canAccessMCPOAuthFlow(flowId: string, userId: string, tenantId?:
   if (parsed.tenantId && parsed.tenantId !== tenantId) {
     return false;
   }
-  return parsed.userId === userId;
+  return MCPOAuthHandler.isFlowOwnedByUser(flowId, userId);
 }

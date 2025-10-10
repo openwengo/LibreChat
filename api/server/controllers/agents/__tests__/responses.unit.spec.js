@@ -186,6 +186,8 @@ jest.mock('uuid', () => ({
   v4: jest.fn(() => 'mock-uuid-456'),
 }));
 
+const mockResponseRuntimeOptions = jest.fn();
+
 jest.mock('@librechat/data-schemas', () => ({
   ...jest.requireActual('@librechat/data-schemas'),
   logger: {
@@ -252,8 +254,10 @@ jest.mock('@librechat/api', () => ({
   createFileProvisionRecovery: () =>
     jest.requireActual('@librechat/api').createFileProvisionRecovery(),
   ...jest.requireActual('../../../../../packages/api/src/agents/responses/persistence'),
-  createResponseExecutionRuntime: (...args) =>
-    jest.requireActual('@librechat/api').createResponseExecutionRuntime(...args),
+  createResponseExecutionRuntime: (...args) => {
+    mockResponseRuntimeOptions(args[2]);
+    return jest.requireActual('@librechat/api').createResponseExecutionRuntime(...args);
+  },
   GenerationJobManager: jest.requireActual('@librechat/api').GenerationJobManager,
   getPluginHookSource: () => jest.requireActual('@librechat/api').getPluginHookSource(),
   getAgentErrorMetadata: (...args) =>
@@ -672,6 +676,11 @@ jest.mock('~/server/services/Files/Code/process', () => ({
 const mockUpdateBalance = jest.fn().mockResolvedValue({});
 const mockBulkInsertTransactions = jest.fn().mockResolvedValue(undefined);
 
+const mockToolApprovalStorage = { readOAuthCredentials: jest.fn() };
+jest.mock('~/server/services/TokenStore', () => ({
+  getToolApprovalStorage: () => mockToolApprovalStorage,
+}));
+
 jest.mock('~/server/services/Agents/balance', () => ({
   admit: jest.fn().mockResolvedValue(undefined),
   admitBackground: jest.fn(),
@@ -1070,6 +1079,10 @@ describe('createResponse controller', () => {
     expect(mockExecution.settle).toHaveBeenCalledWith(undefined);
     expect(res.once).toHaveBeenCalledWith('close', expect.any(Function));
     expect(res.off).toHaveBeenCalledWith('close', expect.any(Function));
+    /** Approval epochs are read through the store MCP connections authenticate from. */
+    expect(mockResponseRuntimeOptions).toHaveBeenCalledWith(
+      expect.objectContaining({ toolApprovalStorage: mockToolApprovalStorage }),
+    );
   });
 
   it('covers artifact writes when provider execution fails', async () => {

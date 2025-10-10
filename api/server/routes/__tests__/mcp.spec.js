@@ -137,6 +137,9 @@ jest.mock('@librechat/api', () => {
       storeStateMapping: jest.fn(),
       deleteStateMapping: jest.fn(),
       failFlowAndDeleteStateMapping: jest.fn(),
+      isFlowOwnedByUser: jest.fn((flowId, userId) =>
+        actual.MCPOAuthHandler.isFlowOwnedByUser(flowId, userId),
+      ),
     },
     MCPTokenStorage: {
       storeTokens: jest.fn(),
@@ -209,6 +212,21 @@ jest.mock('~/server/services/Config', () => ({
   loadCustomConfig: jest.fn(),
   getAppConfig: jest.fn().mockResolvedValue({ mcpConfig: {} }),
 }));
+
+jest.mock('~/server/services/TokenStore', () => {
+  const methods = {
+    findToken: jest.fn(),
+    updateToken: jest.fn(),
+    createToken: jest.fn(),
+    deleteTokens: jest.fn(),
+    listTokenUserIds: jest.fn().mockResolvedValue([]),
+  };
+  return {
+    initializeTokenStore: jest.fn(),
+    getTokenStoreMethods: jest.fn(() => methods),
+    __mockedMethods: methods,
+  };
+});
 
 jest.mock('~/server/services/Config/mcp', () => ({
   updateMCPServerTools: jest.fn(),
@@ -5629,6 +5647,12 @@ describe('MCP Routes', () => {
         'DB',
         'test-user-id',
       );
+      const { getTokenStoreMethods } = require('~/server/services/TokenStore');
+      expect(getTokenStoreMethods().listTokenUserIds).toHaveBeenCalledWith([
+        'mcp:test-server',
+        'mcp:test-server:client',
+        'mcp:test-server:refresh',
+      ]);
     });
 
     it('records mcp_server.deleted only after the removal succeeds', async () => {

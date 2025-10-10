@@ -154,6 +154,7 @@ const { resolveConfigServers, getAccessibleMcpServerNames } = require('~/server/
 const agentKeyRuns = require('~/server/services/Agents/keyRuns');
 const { resolveConversationTitle } = require('~/server/services/Endpoints/titlePolicy');
 const { getMCPManager } = require('~/config');
+const { getToolApprovalStorage } = require('~/server/services/TokenStore');
 const db = require('~/models');
 
 const filterFilesByRemoteAgentAccess = (params) =>
@@ -442,7 +443,7 @@ const executeResponse = async (envelope, { req, res }) => {
     generateResponseId,
     jobs: GenerationJobManager,
     pluginHookSource: getPluginHookSource(),
-    toolApprovalStorage: db,
+    toolApprovalStorage: getToolApprovalStorage(),
     addConvoToolApprovalAllows: db.addConvoToolApprovalAllows,
   });
   const responseId = responseRuntime.responseId;

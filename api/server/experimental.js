@@ -139,6 +139,7 @@ const initializeMCPs = require('./services/initializeMCPs');
 const configureSocialLogins = require('./socialLogins');
 const createSpaFallback = require('./utils/fallback');
 const { attachAuditPolicy, getAppConfig, loadCustomConfig } = require('./services/Config');
+const { initializeTokenStore } = require('./services/TokenStore');
 const staticCache = require('./utils/staticCache');
 const optionalJwtAuth = require('./middleware/optionalJwtAuth');
 const requireJwtAuth = require('./middleware/requireJwtAuth');
@@ -541,6 +542,7 @@ if (cluster.isMaster) {
     await initializeFavorites(await loadCustomConfig(false, { storageSelection: true }));
     registerShutdownTask('favorites persistence', closeFavorites, { priority: -100 });
     const appConfig = await getAppConfig({ baseOnly: true });
+    initializeTokenStore(appConfig);
     const { checks: readinessChecks, openIdReadiness } = createServerReadinessSettings(
       appConfig?.config,
       {

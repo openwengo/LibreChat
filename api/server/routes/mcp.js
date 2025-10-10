@@ -1,3 +1,4 @@
+const { getTokenStoreMethods } = require('~/server/services/TokenStore');
 const { Router } = require('express');
 const { logger, getTenantId } = require('@librechat/data-schemas');
 const {
@@ -208,7 +209,7 @@ router.get(
           userId: flowState.userId,
           serverName,
           deleteToken: async (filter) => {
-            await db.deleteTokens({
+            await getTokenStoreMethods().deleteTokens({
               ...filter,
               metadataCredentialSetId: storedTokens.credential_set_id,
             });
@@ -242,10 +243,10 @@ router.get(
                     userId: flowState.userId,
                     serverName,
                     tokens: candidateTokens,
-                    createToken: db.createToken,
-                    updateToken: db.updateToken,
-                    deleteTokens: db.deleteTokens,
-                    findToken: db.findToken,
+                    createToken: getTokenStoreMethods().createToken,
+                    updateToken: getTokenStoreMethods().updateToken,
+                    deleteTokens: getTokenStoreMethods().deleteTokens,
+                    findToken: getTokenStoreMethods().findToken,
                     clientInfo: flowState.clientInfo,
                     metadata: MCPOAuthHandler.buildStoredClientMetadata(
                       flowState.metadata,
@@ -358,12 +359,7 @@ router.get(
                 flowManager,
                 serverConfig,
                 customUserVars,
-                tokenMethods: {
-                  findToken: db.findToken,
-                  updateToken: db.updateToken,
-                  createToken: db.createToken,
-                  deleteTokens: db.deleteTokens,
-                },
+                tokenMethods: getTokenStoreMethods(),
                 onOAuthCredentialsChanging: (scope) =>
                   prepareMCPAuthorizationMutation(scope, {
                     invalidateRecoveryGeneration: invalidateCachedTools,

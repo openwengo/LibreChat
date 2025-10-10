@@ -13,3 +13,6 @@ export * from './target';
 export * from './access';
 export * from './publication';
 export * from './callback';
+export { configureTokenStore } from './tokenStoreFactory';
+export { createTokenStoreCredentialReader } from './storage/credentials';
+export { createTokenStoreErasureMethods } from './storage/erasure';

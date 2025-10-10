@@ -22,11 +22,15 @@ jest.mock('~/config', () => ({
   getMCPManager: jest.fn(() => ({ clearCatalogRecoveryState: jest.fn() })),
 }));
 
-jest.mock('~/models', () => ({
+const mockTokenStore = {
   findToken: jest.fn(),
   updateToken: jest.fn(),
   createToken: jest.fn(),
   deleteTokens: jest.fn(),
+  listTokenUserIds: jest.fn(),
+};
+jest.mock('~/server/services/TokenStore', () => ({
+  getTokenStoreMethods: () => mockTokenStore,
 }));
 
 jest.mock('~/cache', () => ({ getLogStores: jest.fn(() => ({})) }));
@@ -64,6 +68,7 @@ describe('initializeOAuthReconnectManager', () => {
     /* Startup reads only the base config for the tracker; the per-user policy stays lazy. */
     expect(mockGetAppConfig).toHaveBeenCalledTimes(1);
     expect(mockGetAppConfig).toHaveBeenCalledWith({ baseOnly: true });
+    expect(mockCreateOAuthReconnectionManager.mock.calls[0][1]).toBe(mockTokenStore);
     expect(mockCreateOAuthReconnectionManager.mock.calls[0][2]).toMatchObject({ type: 'tracker' });
     const prepareRefresh = mockCreateOAuthReconnectionManager.mock.calls[0][4];
     const scope = { userId: 'user-1', serverName: 'github' };

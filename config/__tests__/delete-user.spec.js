@@ -81,6 +81,17 @@ jest.mock('@librechat/api', () => ({
   deleteAllSharedLinksWithCleanup: mockDeleteAllSharedLinksWithCleanup,
 }));
 jest.mock('~/cache/getLogStores', () => jest.fn());
+const mockInitializeTokenStore = jest.fn();
+const mockTokenStoreMethods = { findToken: jest.fn(), deleteTokens: jest.fn() };
+const mockErasureTokenMethods = {
+  deleteTokens: jest.fn(async () => ({ deletedCount: 0 })),
+  findMCPServerOAuthTokenUserIds: jest.fn(async () => []),
+};
+jest.mock('~/server/services/TokenStore', () => ({
+  initializeTokenStore: (...args) => mockInitializeTokenStore(...args),
+  getTokenStoreMethods: () => mockTokenStoreMethods,
+  getErasureTokenMethods: () => mockErasureTokenMethods,
+}));
 jest.mock('~/server/services/Config/loadCustomConfig', () => mockLoadCustomConfig);
 jest.mock('~/server/services/Config', () => ({
   getAppConfig: (...args) => mockGetAppConfig(...args),
@@ -408,7 +419,7 @@ describe('Delete user CLI', () => {
 
   it('keeps file and MCP id-keyed cleanup in the deleted user tenant scope', async () => {
     const scopes = {};
-    mockMethods.findMCPServerOAuthTokenUserIds = jest.fn(async () => {
+    mockErasureTokenMethods.findMCPServerOAuthTokenUserIds.mockImplementation(async () => {
       scopes.tokens = mockTenantStorage.getStore();
       return [];
     });
@@ -426,7 +437,12 @@ describe('Delete user CLI', () => {
     expect(scopes.cascade).toBeUndefined();
     expect(scopes.files).toEqual({ tenantId: 'tenant-1', userId: USER_ID });
     expect(scopes.tokens).toEqual({ tenantId: 'tenant-1', userId: USER_ID });
-    expect(mockMethods.findMCPServerOAuthTokenUserIds).toHaveBeenCalledWith('server-1', 'tenant-1');
+    /** Credential holders are listed by the deployment's token store, not MongoDB directly. */
+    expect(mockErasureTokenMethods.findMCPServerOAuthTokenUserIds).toHaveBeenCalledWith(
+      'server-1',
+      'tenant-1',
+    );
+    expect(mockInitializeTokenStore).toHaveBeenCalledTimes(1);
   });
 
   it('supplies shared-user MCP OAuth cleanup to the cascade', async () => {

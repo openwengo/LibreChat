@@ -31,11 +31,8 @@ jest.mock('~/server/services/OpenIDSessionRefresh', () => ({
 }));
 jest.mock('~/models', () => ({
   findPluginAuthsByKeys: jest.fn(),
-  findToken: jest.fn(),
-  createToken: jest.fn(),
-  updateToken: jest.fn(),
-  deleteTokens: jest.fn(),
 }));
+jest.mock('~/server/services/TokenStore', () => ({ getTokenStoreMethods: jest.fn() }));
 jest.mock('~/cache', () => ({ getLogStores: jest.fn() }));
 jest.mock('~/server/services/MCPAuthorizationFenceRetry', () => ({
   clearMCPAuthorizationFenceRetry: jest.fn(),
@@ -53,6 +50,7 @@ const {
 const { getMCPManager, getFlowStateManager, getMCPServersRegistry } = require('~/config');
 const { getAppConfig, invalidateCachedTools } = require('~/server/services/Config');
 const { createOpenIDSessionTokenProvider } = require('~/server/services/OpenIDSessionRefresh');
+const { getTokenStoreMethods } = require('~/server/services/TokenStore');
 const models = require('~/models');
 const { getLogStores } = require('~/cache');
 const {
@@ -167,12 +165,11 @@ describe('MCP Apps controller wiring', () => {
     });
     expect(resolveCachedAppServerConfig).toHaveBeenCalledWith(cachedArgs);
     expect(dependencies.findPluginAuthsByKeys).toBe(models.findPluginAuthsByKeys);
-    expect(dependencies.tokenMethods).toEqual({
-      findToken: models.findToken,
-      createToken: models.createToken,
-      updateToken: models.updateToken,
-      deleteTokens: models.deleteTokens,
-    });
+    const startupStore = { findToken: jest.fn() };
+    const configuredStore = { findToken: jest.fn() };
+    getTokenStoreMethods.mockReturnValueOnce(startupStore).mockReturnValueOnce(configuredStore);
+    expect(dependencies.tokenMethods).toBe(startupStore);
+    expect(dependencies.tokenMethods).toBe(configuredStore);
     const onOAuthCredentialsChanging = dependencies.createOAuthCredentialsChanging(request);
     const scope = { userId: 'user-1', serverName: 'srv' };
     await onOAuthCredentialsChanging(scope);

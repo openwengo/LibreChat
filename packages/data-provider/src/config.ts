@@ -110,6 +110,7 @@ export {
   MAX_CHAT_PROJECT_DESCRIPTION_LENGTH_CEILING,
   MAX_CHAT_PROJECT_INSTRUCTIONS_LENGTH_CEILING,
 } from './limits';
+import { authConfigSchema } from './tokenStore';
 
 /** Legacy mark-unread writers remove this catch-up watermark too. */
 export const UNSEEN_REPLY_WATERMARK = '1970-01-01T00:00:00.000Z' as const;
@@ -217,6 +218,8 @@ export const DEPLOYMENT_ONLY_CONFIG_PATHS: Readonly<Record<string, DeploymentOnl
   conversationList: 'operator',
   skillDeletion: 'startup',
   passwordHashing: 'startup',
+  /** Chosen once at startup: where MCP OAuth credentials are kept. */
+  'auth.tokenStore': 'startup',
   includedTools: 'operator',
   filteredTools: 'operator',
   'interface.colorModeFromUrl': 'startup',
@@ -6130,6 +6133,7 @@ export const configSchema = z.object({
       leaseIndexBuildWaitMs: z.number().int().min(1).max(60000).default(2000),
     })
     .optional(),
+  auth: authConfigSchema.optional(),
   cache: z.boolean().default(true),
   roleCache: roleCacheConfigSchema.optional(),
   configCache: localCacheLimits.optional(),

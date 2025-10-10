@@ -1,8 +1,8 @@
+const { getTokenStoreMethods } = require('~/server/services/TokenStore');
 const { CacheKeys } = require('librechat-data-provider');
 const { MCPOAuthHandler, MCPTokenStorage, cleanupMCPServerOAuth } = require('@librechat/api');
 const { getFlowStateManager, getMCPServersRegistry } = require('~/config');
 const { getLogStores } = require('~/cache');
-const db = require('~/models');
 
 /** Revocation must still reach a server the owner's profile hides. */
 const INCLUDE_HIDDEN = { includeHidden: true };
@@ -25,8 +25,8 @@ const maybeUninstallOAuthMCP = async (
       flowManager: getFlowStateManager(getLogStores(CacheKeys.FLOWS)),
       oauthHandler: MCPOAuthHandler,
       tokenStorage: MCPTokenStorage,
-      findToken: db.findToken,
-      deleteTokens: db.deleteTokens,
+      findToken: getTokenStoreMethods().findToken,
+      deleteTokens: getTokenStoreMethods().deleteTokens,
       getServerConfig: (serverName, ownerId) =>
         registry.getServerConfig(serverName, ownerId, undefined, undefined, INCLUDE_HIDDEN),
       isRegisteredOAuthServer: async (serverName, ownerId) =>

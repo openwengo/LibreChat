@@ -1,8 +1,8 @@
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import type * as t from '~/types';
+import { createTokenMethods, createTokenUserMethods } from './token';
 import { createTokenModel } from '~/models/token';
-import { createTokenMethods } from './token';
 import logger from '~/config/winston';
 
 /** Mocking logger */
@@ -1312,5 +1312,61 @@ describe('token method failure logging', () => {
       'leak@example.com',
     );
     spy.mockRestore();
+  });
+});
+
+describe('findTokenUserIds', () => {
+  const identifier = 'mcp:deployment:github';
+
+  async function createOwnedToken(
+    userId: mongoose.Types.ObjectId,
+    tokenIdentifier: string,
+    tenantId?: string,
+  ) {
+    await Token.create({
+      userId,
+      identifier: tokenIdentifier,
+      token: `token-${userId.toString()}-${tokenIdentifier}`,
+      type: 'mcp_oauth',
+      createdAt: new Date(),
+      expiresAt: new Date(Date.now() + 60_000),
+      ...(tenantId !== undefined && { tenantId }),
+    });
+  }
+
+  it('lists the owners of any of the identifiers, once each', async () => {
+    const owner = new mongoose.Types.ObjectId();
+    const other = new mongoose.Types.ObjectId();
+    await createOwnedToken(owner, identifier);
+    await createOwnedToken(owner, `${identifier}:refresh`);
+    await createOwnedToken(other, 'mcp:deployment:gitlab');
+
+    const userIds = await createTokenUserMethods(mongoose).findTokenUserIds([
+      identifier,
+      `${identifier}:refresh`,
+    ]);
+
+    expect(userIds).toEqual([owner.toString()]);
+    expect(await createTokenUserMethods(mongoose).findTokenUserIds([])).toEqual([]);
+  });
+
+  it('narrows to one tenant, or to tenantless records with null', async () => {
+    const tenantA = new mongoose.Types.ObjectId();
+    const tenantB = new mongoose.Types.ObjectId();
+    const tenantless = new mongoose.Types.ObjectId();
+    await createOwnedToken(tenantA, identifier, 'tenant-a');
+    await createOwnedToken(tenantB, identifier, 'tenant-b');
+    await createOwnedToken(tenantless, identifier);
+    const { findTokenUserIds } = createTokenUserMethods(mongoose);
+
+    expect(await findTokenUserIds([identifier], { tenantId: 'tenant-a' })).toEqual([
+      tenantA.toString(),
+    ]);
+    expect(await findTokenUserIds([identifier], { tenantId: null })).toEqual([
+      tenantless.toString(),
+    ]);
+    expect((await findTokenUserIds([identifier])).sort()).toEqual(
+      [tenantA, tenantB, tenantless].map(String).sort(),
+    );
   });
 });

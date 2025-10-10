@@ -297,10 +297,14 @@ describe('maybeUninstallOAuthMCP', () => {
     await maybeUninstallOAuthMCP(userId, pluginKey, appConfig);
 
     expect(mockDeleteTokens).toHaveBeenCalledTimes(1);
+    /** The token store keeps MCP credentials under this deployment's namespace. */
+    const { buildMCPOAuthTokenIdentifier } = jest.requireActual(
+      '../../../../packages/api/src/mcp/oauth/scope',
+    );
     expect(mockDeleteTokens).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'mcp_oauth',
-        identifier: 'mcp:acme',
+        identifier: buildMCPOAuthTokenIdentifier('acme'),
         token: 'encrypted-old-access',
       }),
     );
