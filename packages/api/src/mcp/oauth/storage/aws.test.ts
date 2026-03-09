@@ -48,9 +48,11 @@ describe.each(['aws-parameter', 'aws-secrets'] as const)('%s OAuth storage', (ba
     expiresIn: 60,
     metadata: { credential_set_id: 'generation-1', encrypted: false },
   };
+  const previousNamespace = process.env.MCP_OAUTH_NAMESPACE;
 
   beforeEach(() => {
     records.clear();
+    process.env.MCP_OAUTH_NAMESPACE = 'test-deployment';
     const ssmSend = jest.spyOn(SSMClient.prototype, 'send').mockImplementation(async (command) => {
       if (command instanceof GetParameterCommand) {
         const value = records.get(command.input.Name!);
@@ -123,11 +125,13 @@ describe.each(['aws-parameter', 'aws-secrets'] as const)('%s OAuth storage', (ba
   afterEach(() => {
     jest.restoreAllMocks();
     MCPTokenStorage.setEncryptionPreference(true);
+    if (previousNamespace === undefined) delete process.env.MCP_OAUTH_NAMESPACE;
+    else process.env.MCP_OAUTH_NAMESPACE = previousNamespace;
   });
 
-  it('preserves the record path and the credential generation', async () => {
+  it('preserves deployment paths and the credential generation', async () => {
     await methods.createToken(data);
-    expect([...records.keys()][0]).toContain(`/${userId}/mcp/server`);
+    expect([...records.keys()][0]).toContain('/mcp/test-deployment/server');
     expect((await methods.findToken(query))?.metadata?.get('credential_set_id')).toBe(
       'generation-1',
     );

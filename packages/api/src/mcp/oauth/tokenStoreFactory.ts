@@ -7,6 +7,7 @@ import {
 } from './storage';
 import { resolvePrefixTemplate } from './storage/awsUtils';
 import { withTokenStoreLease } from './storage/guards';
+import { scopeMCPOAuthTokenMethods } from './scope';
 import { MCPTokenStorage } from './tokens';
 
 export interface TokenStoreFactoryParams {
@@ -28,9 +29,11 @@ export function configureTokenStore({
     throw new Error('AWS token storage requires a shared mutation lease');
   }
   const wrap = (methods: MCPTokenMethods, prefix?: string): MCPTokenMethods =>
-    acquireLease && backend !== 'mongo'
-      ? withTokenStoreLease(methods, acquireLease, resolvePrefixTemplate(prefix))
-      : methods;
+    scopeMCPOAuthTokenMethods(
+      acquireLease && backend !== 'mongo'
+        ? withTokenStoreLease(methods, acquireLease, resolvePrefixTemplate(prefix))
+        : methods,
+    );
 
   switch (backend) {
     case 'aws-parameter':
@@ -51,6 +54,6 @@ export function configureTokenStore({
       );
     case 'mongo':
     default:
-      return defaultMethods;
+      return scopeMCPOAuthTokenMethods(defaultMethods);
   }
 }

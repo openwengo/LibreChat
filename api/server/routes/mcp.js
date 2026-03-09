@@ -105,7 +105,10 @@ const canAccessOAuthFlow = (flowId, userId) => {
   if (parsed.tenantId && parsed.tenantId !== getTenantId()) {
     return false;
   }
-  return parsed.userId === userId || parsed.userId === 'system';
+  return (
+    MCPOAuthHandler.isFlowOwnedByUser(flowId, userId) ||
+    MCPOAuthHandler.isFlowOwnedByUser(flowId, 'system')
+  );
 };
 
 const checkMCPUsePermissions = generateCheckAccess({
@@ -346,7 +349,7 @@ router.get('/:serverName/oauth/callback', async (req, res) => {
     logger.debug('[MCP OAuth] Resolved flow ID from state', { flowId });
 
     const parsedFlowId = MCPOAuthHandler.parseFlowId(flowId);
-    if (!parsedFlowId) {
+    if (!parsedFlowId || parsedFlowId.serverName !== serverName) {
       logger.error('[MCP OAuth] Invalid flow ID format', { flowId });
       return res.redirect(`${basePath}/oauth/error?error=invalid_state`);
     }
