@@ -688,6 +688,10 @@ describe('isClientRejectionMessage', () => {
     expect(isClientRejectionMessage('unauthorized_client')).toBe(true);
   });
 
+  it('should match invalid_scope from a reused client registration', () => {
+    expect(isClientRejectionMessage('OAuth authorization failed: invalid_scope')).toBe(true);
+  });
+
   it('should return false for unrelated messages', () => {
     expect(isClientRejectionMessage('server error')).toBe(false);
   });

@@ -1781,11 +1781,10 @@ export class MCPTokenStorage {
         }
         // These endpoint responses reject the refresh request permanently; a new grant can recover.
         // Classify only provider failures here, never a similarly worded persistence failure.
+        // `invalid_scope` falls through to the stale client registration cleanup below.
         const message = error instanceof Error ? error.message : String(error);
         if (
-          /\b(unsupported_grant_type|invalid_request|invalid_scope|invalid_target|access_denied)\b/i.test(
-            message,
-          )
+          /\b(unsupported_grant_type|invalid_request|invalid_target|access_denied)\b/i.test(message)
         ) {
           return null;
         }
@@ -1900,7 +1899,10 @@ export class MCPTokenStorage {
         logger.info(`${logPrefix} Refresh grant is no longer valid. New authentication required.`);
         return null;
       }
-      if (isInvalidClientMessage(errorMessage)) {
+      if (
+        isInvalidClientMessage(errorMessage) ||
+        normalizedErrorMessage.includes('invalid_scope')
+      ) {
         if (deleteTokens) {
           logger.info(
             `${logPrefix} Client registration rejected during token refresh, attempting to clear stale registration and refresh token`,

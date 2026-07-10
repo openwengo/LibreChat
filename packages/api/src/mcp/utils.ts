@@ -887,11 +887,16 @@ export function isInvalidClientMessage(message: string): boolean {
 
 /**
  * Checks whether a message indicates the OAuth client registration was rejected.
- * Superset of `isInvalidClientMessage`: also matches `unauthorized_client`
- * (grant-type refusal), which has different recovery semantics.
+ * Superset of `isInvalidClientMessage`: also matches `unauthorized_client` and
+ * `invalid_scope`. Callers only discard a registration known to have been reused.
  */
 export function isClientRejectionMessage(message: string): boolean {
-  return isInvalidClientMessage(message) || message.toLowerCase().includes('unauthorized_client');
+  const normalized = message.toLowerCase();
+  return (
+    isInvalidClientMessage(normalized) ||
+    normalized.includes('unauthorized_client') ||
+    normalized.includes('invalid_scope')
+  );
 }
 
 /**
