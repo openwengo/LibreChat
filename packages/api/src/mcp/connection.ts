@@ -53,6 +53,7 @@ import { createSSRFSafeUndiciConnect, isSSRFTarget, resolveHostnameSSRF } from '
 import { projectMCPAppRuntimeTarget, type MCPAppRuntimeTarget } from './apps/binding';
 import { assertToolApprovalTransportEpoch } from '~/tools/approval';
 import { reserveMCPToolsChangedRevision } from './toolsChanged';
+import { ElicitationCreateMethodSchema } from './zod';
 import { runOutsideTracing } from '~/utils/tracing';
 import { MCPRequestQuiescedError } from './request';
 import { isOwnedAbortError } from '~/utils/errors';
@@ -63,7 +64,6 @@ import { withTimeout } from '~/utils/promise';
 import { RESOURCE_MIME_TYPE } from './apps';
 import { isOAuthServer } from './utils';
 import { mcpConfig } from './mcpConfig';
-import { ElicitationCreateMethodSchema } from './zod';
 
 type FetchLike = (url: string | URL, init?: RequestInit) => Promise<Response>;
 type ManagedDispatcher = Agent | ProxyAgent;

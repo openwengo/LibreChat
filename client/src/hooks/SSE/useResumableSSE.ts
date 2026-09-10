@@ -1,4 +1,3 @@
-import { activeElicitationsState, elicitationDataState } from '~/store';
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { v4 } from 'uuid';
 import { useStore, useSetAtom } from 'jotai';
@@ -101,6 +100,7 @@ import { drainAfterAbortByIndex, queuedMessagesByConvoId, runEndByIndex } from '
 import { pendingApprovalActionFamily } from '~/components/Chat/approval/state';
 import { withSubmittedCodeDecision } from '~/hooks/Agents/codeDecision';
 import { useChatTransport } from '~/Providers/ChatTransportContext';
+import { activeElicitationsState, elicitationDataState } from '~/store';
 import useSteerConvert from '~/hooks/Chat/useSteerConvert';
 import { liveAppliedSteerIdsAtom } from '~/store/steer';
 import { useAuthContext } from '~/hooks/AuthContext';

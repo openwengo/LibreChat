@@ -1,9 +1,10 @@
 import pick from 'lodash/pick';
+import { randomUUID } from 'crypto';
 import { EventEmitter } from 'events';
-import type { ElicitationState, ElicitationResponse } from 'librechat-data-provider';
 import { logger } from '@librechat/data-schemas';
 import { CallToolResultSchema, ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
 import { Permissions, PermissionTypes, DEFAULT_MCP_APPS_POLICY } from 'librechat-data-provider';
+import type { ElicitationState, ElicitationResponse } from 'librechat-data-provider';
 import type { RequestOptions } from '@modelcontextprotocol/sdk/shared/protocol.js';
 import type { TokenMethods, IUser } from '@librechat/data-schemas';
 import type { TMCPAppsPolicy } from 'librechat-data-provider';
@@ -17,6 +18,7 @@ import type { ScheduledMCPInvocation } from '~/schedules/authorization/execution
 import type { MCPAppOperationContext, MCPAppValidationContext } from './apps';
 import type { ScheduledMCPBearerInvocation } from '~/schedules/bearer';
 import type { MCPClientCapabilityProfile } from './capabilities';
+import type { CallToolRequestOptions } from './types/request';
 import type { AuthIdentityContext } from '~/utils/identity';
 import type { GraphTokenResolver } from '~/utils/graph';
 import type { FlowStateManager } from '~/flow/manager';
@@ -143,7 +145,7 @@ export class MCPManager extends UserConnectionManager {
   private eventEmitter: EventEmitter = new EventEmitter();
   private elicitationStates: Map<string, ElicitationState> = new Map();
   private pendingElicitations: Map<string, (response: unknown) => void> = new Map();
-  private handlerSetupMap: Map<MCPConnection, string> = new Map();
+  private handlerSetupMap: WeakMap<MCPConnection, string> = new WeakMap();
   private readonly catalogRecoveryTracker: MCPServerCatalogRecoveryTracker;
   private readonly recoveryCancellation = new WeakMap<
     Promise<void>,
@@ -1488,7 +1490,7 @@ Please follow these instructions when using tools from the respective MCP server
     mcpApps?: TMCPAppsPolicy;
   }): Promise<t.FormattedToolResponse> {
     if (scheduledBearerInvocation) requestScopedConnections = scheduledBearerInvocation.context;
-    const toolCallId = (options as t.LibreChatRequestOptions)?.tool_call_id;
+    const toolCallId = (options as CallToolRequestOptions)?.tool_call_id;
     const userId = user?.id;
     const enforceSchedule =
       scheduledMCPInvocation != null && scheduledMCPInvocation.enrolled !== false;
@@ -2678,7 +2680,9 @@ Please follow these instructions when using tools from the respective MCP server
       }
     };
     this.eventEmitter.on('elicitationCreated', onCreated);
-    return () => { this.eventEmitter.removeListener('elicitationCreated', onCreated); };
+    return () => {
+      this.eventEmitter.removeListener('elicitationCreated', onCreated);
+    };
   }
 
   on(event: string, listener: (...args: unknown[]) => void): this {
@@ -2783,7 +2787,7 @@ Please follow these instructions when using tools from the respective MCP server
         );
         logger.info(`[MCP][${serverName}] Event context:`, eventData.context);
 
-        const elicitationId = `${serverName}_${effectiveUserId}_${Date.now()}`;
+        const elicitationId = randomUUID();
         const toolCallIdFromEvent = eventData.context?.tool_call_id;
 
         logger.info(`[MCP][${serverName}] Tool call ID: ${toolCallIdFromEvent}`);

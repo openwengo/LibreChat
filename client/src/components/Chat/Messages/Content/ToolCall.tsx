@@ -21,11 +21,11 @@ import { isToolCallPreparing, useToolPreparation } from './preparation';
 import { useMCPIconMap, useMCPServerNames } from '~/hooks/MCP';
 import { resolveToolCallPhase } from '~/utils/toolCallPhase';
 import { MCPAppViews } from '~/components/MCPUIResource';
+import { useElicitation } from '~/hooks/Chat/useElicitation';
 import { useToolCallIntent } from './Parts/intent';
+import ElicitationForm from './ElicitationForm';
 import { AttachmentGroup } from './Parts';
 import ToolCallInfo from './ToolCallInfo';
-import ElicitationForm from './ElicitationForm';
-import { useElicitation } from '~/hooks/Chat/useElicitation';
 import ProgressText from './ProgressText';
 import { TOOL_ROW_CLASSES } from './rows';
 import { hasToolParams } from './params';
@@ -71,7 +71,8 @@ export default function ToolCall({
   toolExecutionDurationMs?: PartMetadata['toolExecutionDurationMs'];
 }) {
   const localize = useLocalize();
-  const { activeElicitation, hasActiveElicitation, respondToElicitation } = useElicitation(toolCallId);
+  const { activeElicitation, hasActiveElicitation, respondToElicitation } =
+    useElicitation(toolCallId);
   const [oauthError, setOAuthError] = useState<string | null>(null);
   const [oauthBinding, setOAuthBinding] = useState<'pending' | 'bound' | 'failed'>('pending');
 
