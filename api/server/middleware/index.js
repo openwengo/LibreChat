@@ -65,7 +65,6 @@ module.exports = {
   configMiddleware,
   strictConfigMiddleware,
   checkDomainAllowed,
-  verifyGoogleGroupMembership: require('./checkGoogleGroup'),
   validateMessageReq,
   canReadActiveJobConversation,
   sendValidationResponse,
