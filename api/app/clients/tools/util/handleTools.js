@@ -244,6 +244,7 @@ const loadTools = async ({
       return createGeminiImageTool({
         ...authValues,
         isAgent: !!agent,
+        agent,
         req: options.req,
         imageFiles,
         userId: user,
