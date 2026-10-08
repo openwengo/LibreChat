@@ -14,11 +14,35 @@ export function resolvePrefixTemplate(prefix?: string): string {
   return template.replace('{env}', sanitizeSegment(env));
 }
 
+function toResourceRoot(prefix: string): string {
+  return prefix.endsWith('/') ? prefix.slice(0, -1) : prefix;
+}
+
+/** The path an identifier occupies under a user's segment, e.g. `mcp:ns:server` → `mcp/ns/server`. */
+export function toIdentifierPath(identifier: string): string {
+  return identifier.split(':').map(sanitizeSegment).join('/');
+}
+
 export function buildResourceName(prefix: string, userId: string, identifier: string): string {
-  const sanitizedPrefix = prefix.endsWith('/') ? prefix.slice(0, -1) : prefix;
-  const segments = identifier.split(':').map(sanitizeSegment);
-  const userSegment = sanitizeSegment(userId);
-  return `${sanitizedPrefix}/${userSegment}/${segments.join('/')}`;
+  return `${toResourceRoot(prefix)}/${sanitizeSegment(userId)}/${toIdentifierPath(identifier)}`;
+}
+
+/** The user segment of a resource stored under one of `identifierPaths`, if `name` is one. */
+export function parseResourceOwner(
+  name: string | undefined,
+  prefix: string,
+  identifierPaths: ReadonlySet<string>,
+): string | undefined {
+  const root = `${toResourceRoot(prefix)}/`;
+  if (!name?.startsWith(root)) {
+    return undefined;
+  }
+  const rest = name.slice(root.length);
+  const separator = rest.indexOf('/');
+  if (separator <= 0 || !identifierPaths.has(rest.slice(separator + 1))) {
+    return undefined;
+  }
+  return rest.slice(0, separator);
 }
 
 export function extractEncryptedFlag(

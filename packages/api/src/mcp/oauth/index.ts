@@ -9,3 +9,4 @@ export * from './events';
 export * from './resume';
 export * from './cleanup';
 export { configureTokenStore } from './tokenStoreFactory';
+export { createTokenStoreCredentialReader } from './storage/credentials';

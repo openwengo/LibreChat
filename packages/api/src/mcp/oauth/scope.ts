@@ -1,4 +1,6 @@
-import type { TokenQuery, TokenMethods } from '@librechat/data-schemas';
+import type { TokenQuery } from '@librechat/data-schemas';
+import type { MCPTokenStore } from './storage/types';
+
 export interface ParsedFlowId {
   namespace?: string;
   tenantId?: string;
@@ -122,7 +124,7 @@ export function buildLegacyMCPOAuthTokenIdentifier(serverName: string): string {
   return `mcp:${serverName}`;
 }
 
-export function scopeMCPOAuthTokenMethods(methods: TokenMethods): TokenMethods {
+export function scopeMCPOAuthTokenMethods(methods: MCPTokenStore): MCPTokenStore {
   const prefix = `mcp:${getMCPOAuthNamespace()}:`;
   const scopeIdentifier = (identifier: TokenQuery['identifier']): TokenQuery['identifier'] =>
     typeof identifier === 'string' && identifier.startsWith('mcp:')
@@ -148,5 +150,11 @@ export function scopeMCPOAuthTokenMethods(methods: TokenMethods): TokenMethods {
       ),
     deleteTokens: (query) =>
       methods.deleteTokens({ ...query, identifier: scopeIdentifier(query.identifier) }),
+    listTokenUserIds: (identifiers) =>
+      methods.listTokenUserIds(
+        identifiers.map((identifier) =>
+          identifier.startsWith('mcp:') ? `${prefix}${identifier.slice(4)}` : identifier,
+        ),
+      ),
   };
 }

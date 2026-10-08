@@ -15,6 +15,7 @@ import type {
   ChatContentFrame,
   ChatCreatedFrame,
   ChatElicitationFrame,
+  ChatElicitationClosedFrame,
 } from 'librechat-data-provider';
 
 /** The keys the server discriminates frames by, in the order they are checked. */
@@ -77,6 +78,12 @@ export function normalizeFrame(frame: ChatFrame): ChatEvent | undefined {
   }
   if (keys.type === 'elicitation_created') {
     return { type: 'elicitation', data: (frame as ChatElicitationFrame).elicitationData };
+  }
+  if (keys.type === 'elicitation_closed') {
+    return {
+      type: 'elicitation_closed',
+      data: { id: (frame as ChatElicitationClosedFrame).elicitationId },
+    };
   }
   if (keys.type != null) {
     return { type: 'content', data: frame as ChatContentFrame };

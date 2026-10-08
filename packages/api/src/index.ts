@@ -27,6 +27,7 @@ export * from './mcp/toolsChanged';
 export * from './mcp/oauth';
 export * from './mcp/auth';
 export * from './mcp/zod';
+export * from './mcp/elicitation';
 export * from './mcp/errors';
 export * from './mcp/loading';
 export * from './mcp/openid';

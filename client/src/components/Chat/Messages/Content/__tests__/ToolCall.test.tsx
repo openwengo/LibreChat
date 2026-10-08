@@ -1,10 +1,13 @@
 import React from 'react';
 import { RecoilRoot } from 'recoil';
+import { getDefaultStore } from 'jotai';
 import { Tools, Constants, dataService } from 'librechat-data-provider';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import type { TStartupConfig } from 'librechat-data-provider';
 import { MCPAppsPolicyProvider } from '~/Providers/MCPAppsPolicyContext';
 import { LoneGroupContext, SoleToolContext } from '../disclosure';
+import { elicitationsByToolCallAtom } from '~/store/elicitation';
 import { ToolAuthWarningContext } from '../auth';
 import ToolCall from '../ToolCall';
 import { logger } from '~/utils';
@@ -183,6 +186,30 @@ describe('ToolCall', () => {
     } else {
       process.env.VITE_MCP_SANDBOX_URL = originalSandboxUrl;
     }
+  });
+
+  describe('MCP elicitation', () => {
+    afterEach(() => getDefaultStore().set(elicitationsByToolCallAtom, {}));
+
+    it('renders the form only under the tool call that is waiting on it', () => {
+      getDefaultStore().set(elicitationsByToolCallAtom, {
+        'call-1': {
+          id: 'elicitation-1',
+          serverName: 'forms',
+          userId: 'user-1',
+          timestamp: 1,
+          tool_call_id: 'call-1',
+          request: { message: 'Pick a city', requestedSchema: { type: 'object', properties: {} } },
+        },
+      });
+      renderWithRecoil(
+        <QueryClientProvider client={new QueryClient()}>
+          <ToolCall {...mockProps} toolCallId="call-1" />
+          <ToolCall {...mockProps} toolCallId="call-2" />
+        </QueryClientProvider>,
+      );
+      expect(screen.getAllByText('Pick a city')).toHaveLength(1);
+    });
   });
 
   describe('tool preparation feedback', () => {

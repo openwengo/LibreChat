@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import type {
-  ElicitationState,
   ElicitationRequest,
   ElicitationResponse,
   ElicitationRequestSchema,
@@ -1111,14 +1110,6 @@ export const ElicitationCreateRequestSchema: z.ZodType<ElicitationRequest> = z.o
 export const ElicitationResponseSchema: z.ZodType<ElicitationResponse> = z.object({
   action: ElicitationActionSchema,
   content: z.record(z.string(), z.unknown()).optional(),
-});
-
-export const ElicitationStateSchema: z.ZodType<ElicitationState> = z.object({
-  id: z.string(),
-  serverName: z.string(),
-  userId: z.string(),
-  request: ElicitationCreateRequestSchema,
-  timestamp: z.number(),
 });
 
 // MCP Request schema for elicitation/create

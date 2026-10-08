@@ -205,7 +205,7 @@ function getTokenMetadata(tokenData: IToken | null | undefined): Record<string, 
   return { ...(tokenData.metadata as unknown as Record<string, unknown>) };
 }
 
-function getCredentialSetId(tokenData: IToken | null | undefined): string | undefined {
+export function getCredentialSetId(tokenData: IToken | null | undefined): string | undefined {
   const value = getTokenMetadata(tokenData).credential_set_id;
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }

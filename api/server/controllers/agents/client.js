@@ -249,6 +249,7 @@ const { getMCPServerTools } = require('~/server/services/Config');
 const { getAccessibleMCPServers } = require('~/server/services/MCP');
 const BaseClient = require('~/app/clients/BaseClient');
 const { getMCPManager } = require('~/config');
+const { getToolApprovalStorage } = require('~/server/services/TokenStore');
 const db = require('~/models');
 
 const loadAgent = (params) =>
@@ -5076,7 +5077,7 @@ class AgentClient extends BaseClient {
           // opts into the tool-approval wiring. Non-resumable callers (OpenAI-compat, Responses)
           // leave this off so an approval-gated tool can't pause where there's no resume path.
           hitlCapable: true,
-          toolApprovalStorage: db,
+          toolApprovalStorage: getToolApprovalStorage(),
           resolvedToolApprovalHooks,
           toolApprovalAllows: resolveRunToolApprovalAllows(
             agentsEConfig?.toolApproval,
@@ -5881,7 +5882,7 @@ class AgentClient extends BaseClient {
         // The resumed run can pause AGAIN (another tool, a follow-up question), and this
         // controller owns that lifecycle, so it must keep the HITL wiring on the rebuilt run.
         hitlCapable: true,
-        toolApprovalStorage: db,
+        toolApprovalStorage: getToolApprovalStorage(),
         reviewedToolApprovals,
         resolvedToolApprovalHooks,
         toolApprovalAllows: resolveRunToolApprovalAllows(

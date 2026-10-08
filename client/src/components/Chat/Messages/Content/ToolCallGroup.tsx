@@ -1,4 +1,5 @@
 import { useState, useRef, useMemo, useEffect, useContext, useCallback } from 'react';
+import { useAtomValue } from 'jotai';
 import { useRecoilValue } from 'recoil';
 import { Tools, Constants, ContentTypes } from 'librechat-data-provider';
 import { ChevronDown, ListChecks, MessageCircleQuestion, Users } from 'lucide-react';
@@ -29,6 +30,7 @@ import {
   useFailedRevealTrigger,
 } from './reveal';
 import { useLocalize, useExpandCollapse, scheduleMessageContentLayoutReconcile } from '~/hooks';
+import { openElicitationToolCallsAtom, hasOpenElicitationInPart } from '~/store/elicitation';
 import { ASK_USER_QUESTION, getSubmittedAskAnswer } from '~/utils/approval';
 import { ToolAuthWarning, ToolAuthWarningContext } from './auth';
 import { LoneGroupContext, SoleToolContext } from './disclosure';
@@ -128,9 +130,15 @@ export default function ToolCallGroup({
   /** Approval state is read from the RAW parts, not `toolMetadata`: a pending
    *  call can be nested inside a subagent's content, which never surfaces as
    *  a tool entry here. */
+  const openElicitations = useAtomValue(openElicitationToolCallsAtom);
+  const hasOpenElicitation = useMemo(
+    () => parts.some(({ part }) => hasOpenElicitationInPart(part, openElicitations)),
+    [parts, openElicitations],
+  );
+  /** An open MCP elicitation waits on the reader like an approval, and its form is unsent state. */
   const hasPendingApproval = useMemo(
-    () => parts.some(({ part }) => hasPendingApprovalInPart(part)),
-    [parts],
+    () => hasOpenElicitation || parts.some(({ part }) => hasPendingApprovalInPart(part)),
+    [parts, hasOpenElicitation],
   );
   const activityLabel = getBatchActivityLabelPart(labelPart?.part);
   const activityLabelText = getActivityLabelText(activityLabel);
@@ -626,6 +634,14 @@ export default function ToolCallGroup({
       setIsExpanded(true);
     }
   }, [hasActiveToolCall, userOverride, suppressAutoExpand]);
+
+  /** A server asking the reader for input opens the group even over an earlier manual collapse. */
+  useEffect(() => {
+    if (hasOpenElicitation) {
+      setShouldRenderBody(true);
+      setIsExpanded(true);
+    }
+  }, [hasOpenElicitation]);
 
   return (
     <div className="mt-1 mb-2" ref={rootRef} data-fold-root="">

@@ -1869,9 +1869,9 @@ export function revokeScheduleMCPConsent(id: string, expectedRevision: string): 
     data: { expectedRevision },
   });
 }
-export const respondToElicitation = (
+export function respondToElicitation(
   elicitationId: string,
   response: mc.ElicitationResponse,
-): Promise<{ success: boolean; message: string }> => {
-  return request.post(`/api/mcp/elicitations/${elicitationId}/respond`, response);
-};
+): Promise<{ success: boolean; message: string }> {
+  return request.post(endpoints.mcpElicitationRespond(elicitationId), response);
+}

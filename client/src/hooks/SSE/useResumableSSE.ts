@@ -97,10 +97,10 @@ import useEventHandlers, {
   keepLocalCodeApprovalMode,
 } from './useEventHandlers';
 import { drainAfterAbortByIndex, queuedMessagesByConvoId, runEndByIndex } from '~/hooks/Chat/queue';
+import { elicitationsByToolCallAtom, addElicitation, removeElicitation } from '~/store/elicitation';
 import { pendingApprovalActionFamily } from '~/components/Chat/approval/state';
 import { withSubmittedCodeDecision } from '~/hooks/Agents/codeDecision';
 import { useChatTransport } from '~/Providers/ChatTransportContext';
-import { activeElicitationsState, elicitationDataState } from '~/store';
 import useSteerConvert from '~/hooks/Chat/useSteerConvert';
 import { liveAppliedSteerIdsAtom } from '~/store/steer';
 import { useAuthContext } from '~/hooks/AuthContext';
@@ -974,8 +974,7 @@ export default function useResumableSSE(
   const setSubmission = useSetRecoilState(store.submissionByIndex(runIndex));
   const setShowStopButton = useSetRecoilState(store.showStopButtonByIndex(runIndex));
   const setLiveAppliedSteerIds = useSetAtom(liveAppliedSteerIdsAtom);
-  const setActiveElicitations = useSetRecoilState(activeElicitationsState);
-  const setElicitationData = useSetRecoilState(elicitationDataState);
+  const setElicitations = useSetAtom(elicitationsByToolCallAtom);
 
   const streamRef = useRef<AbortController | null>(null);
   /** Removes the foreground re-attach listener owned by the newest
@@ -2334,18 +2333,12 @@ export default function useResumableSSE(
           }
 
           if (event.type === 'elicitation') {
-            const elicitationData = event.data;
-            setElicitationData((prev) => ({
-              ...prev,
-              [elicitationData.id]: elicitationData,
-            }));
-            const toolCallId = elicitationData.tool_call_id;
-            if (toolCallId) {
-              setActiveElicitations((prev) => ({
-                ...prev,
-                [toolCallId]: { ...elicitationData },
-              }));
-            }
+            setElicitations((prev) => addElicitation(prev, event.data));
+            return;
+          }
+
+          if (event.type === 'elicitation_closed') {
+            setElicitations((prev) => removeElicitation(prev, event.data.id));
             return;
           }
 
@@ -2641,6 +2634,14 @@ export default function useResumableSSE(
               logger.log('ResumableSSE', `Replaying ${pendingEvents.length} pending events`);
               for (const pendingEvent of pendingEvents) {
                 if (!('event' in pendingEvent)) {
+                  if ('type' in pendingEvent && pendingEvent.type === 'elicitation_created') {
+                    setElicitations((prev) => addElicitation(prev, pendingEvent.elicitationData));
+                    continue;
+                  }
+                  if ('type' in pendingEvent && pendingEvent.type === 'elicitation_closed') {
+                    setElicitations((prev) => removeElicitation(prev, pendingEvent.elicitationId));
+                    continue;
+                  }
                   if ('type' in pendingEvent) {
                     /** Gap output streamed past the resume snapshot must reach the
                      *  live estimate too, not just the message UI */
@@ -4014,8 +4015,7 @@ export default function useResumableSSE(
       clearDrainAfterAbort,
       resolveSteerChip,
       setLiveAppliedSteerIds,
-      setActiveElicitations,
-      setElicitationData,
+      setElicitations,
       updateSteerChips,
       seedSteerChips,
       settleAppliedSteerParts,

@@ -26,6 +26,51 @@ const epochSchema = z.tuple([
   z.number().int().nonnegative(),
 ]);
 
+/** One stored MCP OAuth record (access, refresh or client) and the credential generation it carries. */
+export interface OAuthCredentialRecord {
+  server: string;
+  credentialSetId?: string;
+}
+
+/** Reads every stored OAuth record of `servers` for one user, wherever the deployment keeps them. */
+export type OAuthCredentialReader = (
+  scope: Pick<ToolApprovalGrantScope, 'userId' | 'tenantId'>,
+  servers: readonly string[],
+) => Promise<OAuthCredentialRecord[]>;
+
+function createMongoOAuthCredentialReader(
+  mongoose: typeof import('mongoose'),
+): OAuthCredentialReader {
+  return async (scope, servers) => {
+    const identities = servers.flatMap((server) => [
+      { server, type: 'mcp_oauth', identifier: `mcp:${server}` },
+      { server, type: 'mcp_oauth_refresh', identifier: `mcp:${server}:refresh` },
+      { server, type: 'mcp_oauth_client', identifier: `mcp:${server}:client` },
+    ]);
+    const tokens = await mongoose.models.Token.find({
+      userId: scope.userId,
+      tenantId: scope.tenantId ?? null,
+      $or: identities.map(({ type, identifier }) => ({ type, identifier })),
+    })
+      .select('type identifier metadata.credential_set_id -_id')
+      .lean<
+        Array<{
+          type: string;
+          identifier: string;
+          metadata?: { credential_set_id?: string };
+        }>
+      >({ flattenMaps: true });
+    const identityKey = (type: string, identifier: string) => JSON.stringify([type, identifier]);
+    const owners = new Map(
+      identities.map(({ server, type, identifier }) => [identityKey(type, identifier), server]),
+    );
+    return tokens.flatMap((token) => {
+      const server = owners.get(identityKey(token.type, token.identifier));
+      return server ? [{ server, credentialSetId: token.metadata?.credential_set_id }] : [];
+    });
+  };
+}
+
 function epochGenerations(revocation?: string): readonly [number, number] | undefined {
   if (revocation == null) return [0, 0];
   try {
@@ -38,7 +83,10 @@ function epochGenerations(revocation?: string): readonly [number, number] | unde
 
 export function createToolApprovalGrantMethods(
   mongoose: typeof import('mongoose'),
+  options: { readOAuthCredentials?: OAuthCredentialReader } = {},
 ): ToolApprovalGrantStorage {
+  const readOAuthCredentials =
+    options.readOAuthCredentials ?? createMongoOAuthCredentialReader(mongoose);
   async function readGrants(
     scope: ToolApprovalGrantScope,
     bindings: readonly ToolApprovalGrantBinding[],
@@ -75,39 +123,14 @@ export function createToolApprovalGrantMethods(
         ),
       ),
     ];
-    const identities = servers.flatMap((server) => [
-      { server, type: 'mcp_oauth', identifier: `mcp:${server}` },
-      { server, type: 'mcp_oauth_refresh', identifier: `mcp:${server}:refresh` },
-      { server, type: 'mcp_oauth_client', identifier: `mcp:${server}:client` },
-    ]);
-    const [records, tokens] = await Promise.all([
+    const [records, credentials] = await Promise.all([
       recordsQuery,
-      identities.length === 0
-        ? Promise.resolve([])
-        : mongoose.models.Token.find({
-            userId: scope.userId,
-            tenantId: scope.tenantId ?? null,
-            $or: identities.map(({ type, identifier }) => ({ type, identifier })),
-          })
-            .select('type identifier metadata.credential_set_id -_id')
-            .lean<
-              Array<{
-                type: string;
-                identifier: string;
-                metadata?: { credential_set_id?: string };
-              }>
-            >({ flattenMaps: true }),
+      servers.length === 0 ? Promise.resolve([]) : readOAuthCredentials(scope, servers),
     ]);
-    const identityKey = (type: string, identifier: string) => JSON.stringify([type, identifier]);
-    const owners = new Map(
-      identities.map(({ server, type, identifier }) => [identityKey(type, identifier), server]),
-    );
     const generations = new Map<string, Set<string | undefined>>();
-    for (const token of tokens) {
-      const server = owners.get(identityKey(token.type, token.identifier));
-      if (!server) continue;
+    for (const { server, credentialSetId } of credentials) {
       const values = generations.get(server) ?? new Set<string | undefined>();
-      values.add(token.metadata?.credential_set_id);
+      values.add(credentialSetId);
       generations.set(server, values);
     }
     const epochs = new Map<string, string | null | undefined>();

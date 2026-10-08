@@ -159,6 +159,7 @@ jest.mock('~/server/services/TokenStore', () => {
     updateToken: jest.fn(),
     createToken: jest.fn(),
     deleteTokens: jest.fn(),
+    listTokenUserIds: jest.fn().mockResolvedValue([]),
   };
   return {
     initializeTokenStore: jest.fn(),
@@ -4774,6 +4775,12 @@ describe('MCP Routes', () => {
         'DB',
         'test-user-id',
       );
+      const { getTokenStoreMethods } = require('~/server/services/TokenStore');
+      expect(getTokenStoreMethods().listTokenUserIds).toHaveBeenCalledWith([
+        'mcp:test-server',
+        'mcp:test-server:client',
+        'mcp:test-server:refresh',
+      ]);
     });
 
     it('should return 500 when registry throws error', async () => {

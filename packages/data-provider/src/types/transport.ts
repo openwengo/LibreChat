@@ -159,6 +159,12 @@ export type ChatElicitationFrame = {
   timestamp: number;
 };
 
+/** The elicitation was answered, cancelled or abandoned by its tool call; its form is stale. */
+export type ChatElicitationClosedFrame = {
+  type: 'elicitation_closed';
+  elicitationId: string;
+};
+
 /** Every JSON body the server writes on the `message` event. */
 export type ChatFrame =
   | ChatCreatedFrame
@@ -166,6 +172,7 @@ export type ChatFrame =
   | ChatFinalFrame
   | ChatEventFrame
   | ChatElicitationFrame
+  | ChatElicitationClosedFrame
   | ChatContentFrame
   | ChatTextFrame;
 
@@ -226,6 +233,8 @@ export type ChatEvent =
   | { type: 'reasoning_label_attempt'; data: TReasoningLabelAttemptEvent }
   /** No AI SDK equivalent: an MCP server asking the user for structured input. */
   | { type: 'elicitation'; data: ElicitationState }
+  /** No AI SDK equivalent: an elicitation that no longer accepts an answer. */
+  | { type: 'elicitation_closed'; data: { id: string } }
   /**
    * AI SDK: `text-delta`, `reasoning-delta`, `tool-input-*`, `tool-output-*`,
    * `start-step` and `finish-step`, which LibreChat carries as graph step events.

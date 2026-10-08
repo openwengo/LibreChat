@@ -173,6 +173,42 @@ test('OAuth consent is generation-bound without hashing renewable token bytes', 
   await mongoose.models.Token.deleteOne({ _id: row._id });
 });
 
+test('OAuth consent reads its generation from an injected credential store, not the Token collection', async () => {
+  const owner = new mongoose.Types.ObjectId().toString();
+  const authScope = { userId: owner, conversationId: 'store-chat' };
+  const generations = new Map([['db', 'store-a']]);
+  const readOAuthCredentials = jest.fn(
+    async (_scope: { userId: string }, servers: readonly string[]) =>
+      servers.flatMap((server) =>
+        generations.has(server) ? [{ server, credentialSetId: generations.get(server) }] : [],
+      ),
+  );
+  const external = createToolApprovalGrantMethods(mongoose, { readOAuthCredentials });
+  const row = await mongoose.models.Token.create({
+    userId: owner,
+    type: 'mcp_oauth',
+    identifier: 'mcp:db',
+    token: 'unscoped-legacy-token',
+    expiresAt: new Date(Date.now() + 60000),
+    metadata: { credential_set_id: 'legacy-mongo' },
+  });
+  const bound = { ...grant, serverName: 'db', oauthEpoch: 'store-a' };
+  await external.rememberToolApprovalGrants(authScope, [bound]);
+  expect((await external.getToolApprovalGrants(authScope, [bound]))[0]).toMatchObject({
+    approved: true,
+    oauthEpoch: 'store-a',
+  });
+  expect(readOAuthCredentials).toHaveBeenCalledWith(expect.objectContaining({ userId: owner }), [
+    'db',
+  ]);
+  generations.set('db', 'store-b');
+  expect((await external.getToolApprovalGrants(authScope, [bound]))[0]).toMatchObject({
+    approved: false,
+    oauthEpoch: 'store-b',
+  });
+  await mongoose.models.Token.deleteOne({ _id: row._id });
+});
+
 test('agent-wide personal reset fences every learned tool without touching another user or agent', async () => {
   const persistent: ToolApprovalGrantBinding = {
     ...grant,

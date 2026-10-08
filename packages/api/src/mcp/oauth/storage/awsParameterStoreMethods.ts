@@ -9,14 +9,21 @@ import {
   SSMClient,
 } from '@aws-sdk/client-ssm';
 import type { TokenQuery } from '@librechat/data-schemas';
-import type { MCPTokenMethods, TokenMethodFactoryOptions, TokenRecordPayload } from './types';
+import type {
+  MCPTokenStore,
+  MCPTokenMethods,
+  TokenRecordPayload,
+  TokenMethodFactoryOptions,
+} from './types';
 import {
   buildResourceName,
   extractEncryptedFlag,
   metadataToObject,
   objectToMetadataMap,
+  parseResourceOwner,
   resolvePrefixTemplate,
   sanitizeSegment,
+  toIdentifierPath,
   toTokenDataEnvelope,
   toTokenRecordPayload,
 } from './awsUtils';
@@ -28,7 +35,7 @@ const ACCESS_TYPE = 'SecureString';
 export function createParameterStoreTokenMethods({
   awsConfig,
   retry,
-}: TokenMethodFactoryOptions): MCPTokenMethods {
+}: TokenMethodFactoryOptions): MCPTokenStore {
   const region = awsConfig?.region;
   const prefix = resolvePrefixTemplate(awsConfig?.parameterPrefix);
   const kmsKeyId = awsConfig?.kmsKeyId;
@@ -245,10 +252,41 @@ export function createParameterStoreTokenMethods({
     return { deletedCount: count };
   };
 
+  /** Names only: listing never decrypts a token. */
+  const listTokenUserIds: MCPTokenStore['listTokenUserIds'] = async (identifiers) => {
+    const identifierPaths = new Set(identifiers.map(toIdentifierPath));
+    if (identifierPaths.size === 0) {
+      return [];
+    }
+    const userIds = new Set<string>();
+    let nextToken: string | undefined = undefined;
+    do {
+      const response = await limiter.read(() =>
+        client.send(
+          new GetParametersByPathCommand({
+            Path: prefix,
+            Recursive: true,
+            WithDecryption: false,
+            NextToken: nextToken,
+          }),
+        ),
+      );
+      for (const param of response.Parameters ?? []) {
+        const userId = parseResourceOwner(param.Name, prefix, identifierPaths);
+        if (userId) {
+          userIds.add(userId);
+        }
+      }
+      nextToken = response.NextToken;
+    } while (nextToken);
+    return [...userIds];
+  };
+
   return {
     createToken,
     updateToken,
     findToken,
     deleteTokens,
-  } as MCPTokenMethods;
+    listTokenUserIds,
+  } as MCPTokenStore;
 }

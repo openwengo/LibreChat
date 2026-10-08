@@ -18,7 +18,6 @@ export * from './favorites';
 export * from './sandbox';
 export * from './ptc';
 export * from './usage';
-export * from './elicitation';
 
 export default {
   ...artifacts,

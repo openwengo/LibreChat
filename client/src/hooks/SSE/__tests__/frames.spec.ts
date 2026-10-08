@@ -79,6 +79,25 @@ describe('normalizeFrame', () => {
     expect(normalizeFrame(text)).toEqual({ type: 'text', data: text });
   });
 
+  it('lifts MCP elicitation frames out of the content-part branch', () => {
+    const elicitationData = {
+      id: 'elicitation-1',
+      serverName: 'forms',
+      userId: 'user-1',
+      tool_call_id: 'call-1',
+      timestamp: 1,
+      request: { message: 'City?', requestedSchema: { type: 'object', properties: {} } },
+    };
+    const created = frame({ type: 'elicitation_created', elicitationData, timestamp: 1 });
+    const closed = frame({ type: 'elicitation_closed', elicitationId: 'elicitation-1' });
+
+    expect(normalizeFrame(created)).toEqual({ type: 'elicitation', data: elicitationData });
+    expect(normalizeFrame(closed)).toEqual({
+      type: 'elicitation_closed',
+      data: { id: 'elicitation-1' },
+    });
+  });
+
   it('returns undefined for a frame with none of the keys', () => {
     expect(normalizeFrame(frame({}))).toBeUndefined();
     expect(normalizeFrame(frame({ final: null, created: null }))).toBeUndefined();

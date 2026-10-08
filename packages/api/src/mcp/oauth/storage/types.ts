@@ -6,6 +6,14 @@ export type MCPTokenMethods = Pick<
   'findToken' | 'createToken' | 'updateToken' | 'deleteTokens'
 >;
 
+/** Lists the users holding a token under any of the given identifiers. */
+export type MCPTokenUserLister = (identifiers: readonly string[]) => Promise<string[]>;
+
+/** The MCP token methods every backend provides, plus owner listing for server teardown. */
+export interface MCPTokenStore extends MCPTokenMethods {
+  listTokenUserIds: MCPTokenUserLister;
+}
+
 export interface TokenMethodFactoryOptions {
   awsConfig?: TAwsTokenStoreConfig;
   retry?: RetryOptions;
@@ -42,7 +50,7 @@ export type TokenStoreBackendOption = TokenStoreBackend;
 export interface ConfigureTokenStoreParams {
   backend: TokenStoreBackendOption;
   encryptBeforeStore: boolean;
-  tokenMethods: MCPTokenMethods;
+  tokenMethods: MCPTokenStore;
   awsConfig?: TAwsTokenStoreConfig;
   retry?: RetryOptions;
 }
@@ -57,7 +65,7 @@ export interface TokenConversions {
   toToken: (record: TokenRecordPayload) => TokenDataEnvelope;
 }
 
-export type TokenMethodFactory = (options: TokenMethodFactoryOptions) => MCPTokenMethods;
+export type TokenMethodFactory = (options: TokenMethodFactoryOptions) => MCPTokenStore;
 
 export interface AwsBaseOptions {
   prefix: string;

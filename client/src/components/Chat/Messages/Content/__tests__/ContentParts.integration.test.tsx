@@ -1,9 +1,12 @@
 import React from 'react';
 import { RecoilRoot } from 'recoil';
+import { getDefaultStore } from 'jotai';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Constants, ContentTypes, Tools } from 'librechat-data-provider';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { EventSubmission, TAttachment, TMessageContentParts } from 'librechat-data-provider';
 import useAttachmentHandler from '~/hooks/SSE/useAttachmentHandler';
+import { elicitationsByToolCallAtom } from '~/store/elicitation';
 import useAttachments from '~/hooks/Messages/useAttachments';
 import { ParallelColumns } from '../ParallelContent';
 import ContentParts from '../ContentParts';
@@ -1945,6 +1948,48 @@ describe('ContentParts — live activity fold', () => {
 
     expect(screen.queryByTestId('activity-phase-card')).toBeNull();
     expect(screen.getByTestId('tool-call')).toBeInTheDocument();
+  });
+
+  it('renders a span that is waiting on an MCP elicitation unfolded, with its form', () => {
+    const runningCall = {
+      type: ContentTypes.TOOL_CALL,
+      [ContentTypes.TOOL_CALL]: {
+        id: 't1',
+        name: `getTinyImage${MCP_DELIMITER}Everything`,
+        args: '{}',
+        output: '',
+      },
+    } as unknown as TMessageContentParts;
+    const renderLive = () =>
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <RecoilRoot>
+            <ContentParts {...liveProps} content={[runningCall]} />
+          </RecoilRoot>
+        </QueryClientProvider>,
+      );
+
+    const folded = renderLive();
+    expect(screen.getByTestId('activity-phase-card')).toBeInTheDocument();
+    folded.unmount();
+
+    getDefaultStore().set(elicitationsByToolCallAtom, {
+      t1: {
+        id: 'elicitation-1',
+        serverName: 'Everything',
+        userId: 'user-1',
+        tool_call_id: 't1',
+        timestamp: 1,
+        request: { message: 'Pick a size', requestedSchema: { type: 'object', properties: {} } },
+      },
+    });
+    try {
+      renderLive();
+      expect(screen.queryByTestId('activity-phase-card')).toBeNull();
+      expect(screen.getByText('Pick a size')).toBeInTheDocument();
+    } finally {
+      getDefaultStore().set(elicitationsByToolCallAtom, {});
+    }
   });
 
   it('leaves the run unfolded when the host opts out (tools expanded by default, subagent panel)', () => {

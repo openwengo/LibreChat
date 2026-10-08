@@ -15,16 +15,17 @@ import {
   ListSecretsCommand,
 } from '@aws-sdk/client-secrets-manager';
 import type { TAwsTokenStoreConfig } from 'librechat-data-provider';
-import type { TokenMethods } from '@librechat/data-schemas';
+import type { MCPTokenStore } from './types';
 import { configureTokenStore } from '../tokenStoreFactory';
 import { FlowStateManager } from '~/flow/manager';
 import { MCPTokenStorage } from '../tokens';
 
-const defaultMethods: TokenMethods = {
+const defaultMethods: MCPTokenStore = {
   findToken: jest.fn(),
   createToken: jest.fn(),
   updateToken: jest.fn(),
   deleteTokens: jest.fn(),
+  listTokenUserIds: jest.fn(),
 };
 const missing = (name: string): Error => Object.assign(new Error(name), { name });
 const READS = new Set([
@@ -36,10 +37,10 @@ const READS = new Set([
 
 describe.each(['aws-parameter', 'aws-secrets'] as const)('%s OAuth storage', (backend) => {
   const records = new Map<string, string>();
-  let methods: TokenMethods;
-  let secondClient: TokenMethods;
+  let methods: MCPTokenStore;
+  let secondClient: MCPTokenStore;
   let send: jest.SpyInstance;
-  let storeWith: (aws: TAwsTokenStoreConfig) => TokenMethods;
+  let storeWith: (aws: TAwsTokenStoreConfig) => MCPTokenStore;
   const userId = '012345678901234567890123';
   const query = { userId, identifier: 'mcp:server', type: 'mcp_oauth' };
   const data = {
@@ -187,6 +188,32 @@ describe.each(['aws-parameter', 'aws-secrets'] as const)('%s OAuth storage', (ba
     expect(await methods.deleteTokens({ userId })).toEqual({ deletedCount: 2 });
     expect(await methods.deleteTokens({ userId })).toEqual({ deletedCount: 0 });
     expect(records.size).toBe(1);
+  });
+
+  it("lists a server's credential owners in this deployment from names alone", async () => {
+    await methods.createToken(data);
+    await methods.createToken({
+      ...data,
+      identifier: 'mcp:server:refresh',
+      type: 'mcp_oauth_refresh',
+    });
+    await methods.createToken({ ...data, userId: `${userId}4` });
+    await methods.createToken({ ...data, userId: `${userId}5`, identifier: 'mcp:other' });
+    process.env.MCP_OAUTH_NAMESPACE = 'other-deployment';
+    await storeWith({}).createToken({ ...data, userId: `${userId}6` });
+    send.mockClear();
+
+    const owners = await methods.listTokenUserIds(['mcp:server', 'mcp:server:refresh']);
+
+    expect(owners.sort()).toEqual([userId, `${userId}4`]);
+    expect(sent()).toEqual({ reads: 1, writes: 0 });
+    const [[command]] = send.mock.calls;
+    expect(command).toBeInstanceOf(
+      backend === 'aws-parameter' ? GetParametersByPathCommand : ListSecretsCommand,
+    );
+    if (command instanceof GetParametersByPathCommand) {
+      expect(command.input.WithDecryption).toBe(false);
+    }
   });
 
   it('spends a single read on a missing credential', async () => {

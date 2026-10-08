@@ -1,6 +1,6 @@
-import type { TokenQuery, TokenMethods } from '@librechat/data-schemas';
+import type { TokenQuery } from '@librechat/data-schemas';
+import type { MCPTokenStore, TokenRecordPayload } from './types';
 import type { FlowStateManager } from '~/flow/manager';
-import type { TokenRecordPayload } from './types';
 
 export type AcquireTokenStoreLease = FlowStateManager['acquireLease'];
 
@@ -20,10 +20,10 @@ export function matchesTokenQuery(record: TokenRecordPayload, query: TokenQuery)
 }
 
 export function withTokenStoreLease(
-  methods: TokenMethods,
+  methods: MCPTokenStore,
   acquireLease: AcquireTokenStoreLease,
   prefix: string,
-): TokenMethods {
+): MCPTokenStore {
   async function mutate<T>(userId: TokenQuery['userId'], operation: () => Promise<T>): Promise<T> {
     if (!userId) {
       throw new Error('AWS token mutations require a user ID');
@@ -43,5 +43,6 @@ export function withTokenStoreLease(
     createToken: (data) => mutate(data.userId, () => methods.createToken(data)),
     updateToken: (query, data) => mutate(query.userId, () => methods.updateToken(query, data)),
     deleteTokens: (query) => mutate(query.userId, () => methods.deleteTokens(query)),
+    listTokenUserIds: methods.listTokenUserIds,
   };
 }

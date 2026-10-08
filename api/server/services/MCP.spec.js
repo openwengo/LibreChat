@@ -1985,6 +1985,72 @@ describe('User parameter passing tests', () => {
       );
     });
 
+    it('gives a streamed tool call its own elicitation channel and none to a headless one', async () => {
+      const mockUser = { id: 'elicit-user', role: 'USER' };
+      const { getRoleByName } = require('~/models');
+      getRoleByName.mockResolvedValue({
+        permissions: { [PermissionTypes.MCP_SERVERS]: { [Permissions.USE]: true } },
+      });
+      const { elicitationRegistry } = require('./MCPElicitations');
+      const answers = [];
+      const callTool = jest.fn(async ({ elicitation }) => {
+        if (elicitation) {
+          const answer = elicitation(
+            { message: 'City?', requestedSchema: { type: 'object', properties: {} } },
+            new AbortController().signal,
+          );
+          const [, frame] = GenerationJobManager.emitChunk.mock.calls.at(-1);
+          elicitationRegistry.respond(frame.elicitationData.id, mockUser.id, { action: 'decline' });
+          answers.push(await answer);
+        }
+        return ['done', undefined];
+      });
+      mockGetMCPManager.mockReturnValue({ callTool });
+      const invoke = async (streamId) => {
+        const mcpTool = await createMCPTool({
+          user: mockUser,
+          config: { url: 'https://elicit.example.com/mcp' },
+          toolKey: `test-tool${D}test-server`,
+          provider: 'openai',
+          userMCPAuthMap: {},
+          availableTools: {
+            [`test-tool${D}test-server`]: {
+              function: {
+                description: 'Cached tool',
+                parameters: { type: 'object', properties: {} },
+              },
+            },
+          },
+          streamId,
+          jobCreatedAt: 7,
+        });
+        await mcpTool.func({}, undefined, {
+          configurable: { user: mockUser },
+          metadata: { provider: 'openai', thread_id: 'thread-1', run_id: 'run-1' },
+          toolCall: { id: 'call-1' },
+        });
+      };
+
+      await invoke('elicit-stream');
+      await invoke(null);
+
+      expect(callTool.mock.calls[0][0].elicitation).toEqual(expect.any(Function));
+      expect(callTool.mock.calls[1][0].elicitation).toBeUndefined();
+      expect(GenerationJobManager.emitChunk).toHaveBeenCalledWith(
+        'elicit-stream',
+        expect.objectContaining({
+          type: 'elicitation_created',
+          elicitationData: expect.objectContaining({
+            userId: mockUser.id,
+            serverName: 'test-server',
+            tool_call_id: 'call-1',
+          }),
+        }),
+        { expectedCreatedAt: 7 },
+      );
+      expect(answers).toEqual([{ action: 'decline' }]);
+    });
+
     it('preserves AbortError from the MCP tool implementation', async () => {
       const mockUser = { id: 'cancel-user', role: 'USER' };
       const abortController = new AbortController();

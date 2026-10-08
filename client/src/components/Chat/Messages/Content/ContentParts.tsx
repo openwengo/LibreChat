@@ -1,5 +1,5 @@
 import { memo, useRef, useMemo, useEffect, useCallback, useContext, Fragment } from 'react';
-import { useStore } from 'jotai';
+import { useStore, useAtomValue } from 'jotai';
 import { Constants, ContentTypes, Tools } from 'librechat-data-provider';
 import type {
   TMessageContentParts,
@@ -31,6 +31,7 @@ import {
   lastCursorContentIdx,
   getActivityLabelText,
 } from '~/utils/activityLabels';
+import { openElicitationToolCallsAtom, hasOpenElicitationInPart } from '~/store/elicitation';
 import WorkspaceChanges, { partitionWorkspaceChanges } from './Parts/WorkspaceChanges';
 import { MCPAppSuppressionContext, MCPAppViews } from '~/components/MCPUIResource';
 import { ParallelContentRenderer, type PartWithIndex } from './ParallelContent';
@@ -407,6 +408,7 @@ const ContentPartsBody = memo(function ContentPartsBody({
     [attachmentMap, resolvedToolCallStepOwners],
   );
   const disclosureStore = useStore();
+  const openElicitations = useAtomValue(openElicitationToolCallsAtom);
   const reasoningDisclosures = useContext(ReasoningDisclosureContext);
   const effectiveIsSubmitting = isLatestMessage ? isSubmitting : false;
   const localToolGroupExpansionRef = useRef(new Map<string, ToolCallGroupExpansionState>());
@@ -1068,8 +1070,11 @@ const ContentPartsBody = memo(function ContentPartsBody({
        *  the header and the nested body stands down. */
       const ownsCursor =
         synthesized && isLast && effectiveIsSubmitting && segmentIndices.includes(lastContentIdx);
+      /** An open MCP elicitation blocks the run on the reader exactly like an approval. */
       const hasPendingApproval = segment.content.some(
-        (part) => part != null && hasPendingApprovalInPart(part),
+        (part) =>
+          part != null &&
+          (hasPendingApprovalInPart(part) || hasOpenElicitationInPart(part, openElicitations)),
       );
       /** The span's files, lifted out of the fold into their own row
        *  under the header.
@@ -1099,7 +1104,7 @@ const ContentPartsBody = memo(function ContentPartsBody({
       const keepsThinkingOpen =
         live && showThinking && segment.content.some((part) => part?.type === ContentTypes.THINK);
       const awaitsReader = live
-        ? keepsThinkingOpen || segment.content.some(blocksLiveFold)
+        ? keepsThinkingOpen || hasPendingApproval || segment.content.some(blocksLiveFold)
         : hasPendingApproval;
       if (synthesized && awaitsReader) {
         return renderSegment(

@@ -3,6 +3,8 @@ import type { ScheduleMCPConsentStorage } from './scheduleConsent';
 import { createToolApprovalGrantMethods } from './toolApprovalGrant';
 import { createScheduleMCPConsentStorage } from './scheduleConsent';
 export { createScheduleMCPConsentStorage } from './scheduleConsent';
+export { createToolApprovalGrantMethods } from './toolApprovalGrant';
+export type { OAuthCredentialReader, OAuthCredentialRecord } from './toolApprovalGrant';
 export type { ScheduleMCPConsentStorage, ScheduleConsentSnapshot } from './scheduleConsent';
 import type {
   FileMethods,
@@ -29,7 +31,12 @@ import {
 import { createSessionMethods, DEFAULT_REFRESH_TOKEN_EXPIRY, type SessionMethods } from './session';
 import { createPasskeyMethods, type PasskeyMethods } from './passkey';
 import { createUserMethods, DEFAULT_SESSION_EXPIRY, type UserMethods } from './user';
-import { createTokenMethods, type TokenMethods } from './token';
+import {
+  createTokenMethods,
+  createTokenUserMethods,
+  type TokenMethods,
+  type TokenUserMethods,
+} from './token';
 import { createRoleMethods, RoleConflictError } from './role';
 import { createKeyMethods, type KeyMethods } from './key';
 import { createFileMethods } from './file';
@@ -252,6 +259,7 @@ export type AllMethods = ToolApprovalGrantStorage &
   UserMethods &
   SessionMethods &
   TokenMethods &
+  TokenUserMethods &
   RefreshTokenBridgeMethods &
   OpenIDRefreshFlightMethods &
   PasskeyMethods &
@@ -490,6 +498,7 @@ export function createMethods(
     ...createToolApprovalGrantMethods(mongoose),
     ...createSessionMethods(mongoose),
     ...createTokenMethods(mongoose),
+    ...createTokenUserMethods(mongoose),
     ...createRefreshTokenBridgeMethods(mongoose),
     ...createOpenIDRefreshFlightMethods(mongoose),
     ...createPasskeyMethods(mongoose),
@@ -556,6 +565,7 @@ export type {
   PasskeyMethods,
   SessionMethods,
   TokenMethods,
+  TokenUserMethods,
   RefreshTokenBridgeMethods,
   OpenIDRefreshFlightMethods,
   RoleMethods,

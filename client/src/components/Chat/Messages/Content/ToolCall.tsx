@@ -20,16 +20,16 @@ import { cn, getToolDisplayLabel, logger, openInNewTab } from '~/utils';
 import { isToolCallPreparing, useToolPreparation } from './preparation';
 import { useMCPIconMap, useMCPServerNames } from '~/hooks/MCP';
 import { resolveToolCallPhase } from '~/utils/toolCallPhase';
-import { MCPAppViews } from '~/components/MCPUIResource';
 import { useElicitation } from '~/hooks/Chat/useElicitation';
+import { MCPAppViews } from '~/components/MCPUIResource';
 import { useToolCallIntent } from './Parts/intent';
-import ElicitationForm from './ElicitationForm';
 import { AttachmentGroup } from './Parts';
 import ToolCallInfo from './ToolCallInfo';
 import ProgressText from './ProgressText';
 import { TOOL_ROW_CLASSES } from './rows';
 import { hasToolParams } from './params';
 import { ToolAuthWarning } from './auth';
+import Elicitation from './Elicitation';
 import { firstErrorLine } from './live';
 import useRowHandoff from './handoff';
 
@@ -71,8 +71,7 @@ export default function ToolCall({
   toolExecutionDurationMs?: PartMetadata['toolExecutionDurationMs'];
 }) {
   const localize = useLocalize();
-  const { activeElicitation, hasActiveElicitation, respondToElicitation } =
-    useElicitation(toolCallId);
+  const elicitation = useElicitation(toolCallId);
   const [oauthError, setOAuthError] = useState<string | null>(null);
   const [oauthBinding, setOAuthBinding] = useState<'pending' | 'bound' | 'failed'>('pending');
 
@@ -512,20 +511,7 @@ export default function ToolCall({
           <MCPAppViews attachments={attachments} />
         </>
       )}
-      {hasActiveElicitation && activeElicitation && (
-        <div className="mt-4 space-y-4">
-          <ElicitationForm
-            key={activeElicitation.id}
-            request={activeElicitation.request}
-            serverName={activeElicitation.serverName}
-            onAccept={(data) =>
-              respondToElicitation(activeElicitation.id, { action: 'accept', content: data })
-            }
-            onDecline={() => respondToElicitation(activeElicitation.id, { action: 'decline' })}
-            onCancel={() => respondToElicitation(activeElicitation.id, { action: 'cancel' })}
-          />
-        </div>
-      )}
+      {elicitation && <Elicitation key={elicitation.id} elicitation={elicitation} />}
     </>
   );
 }

@@ -1,10 +1,12 @@
 import React, { useContext } from 'react';
 import { RecoilRoot } from 'recoil';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { getDefaultStore } from 'jotai';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Tools, Constants, ContentTypes, ToolCallTypes } from 'librechat-data-provider';
 import type { TAttachment, TMessageContentParts } from 'librechat-data-provider';
 import { LoneGroupContext, SoleToolContext, useToolAutoExpand } from '../disclosure';
 import { FailedRevealContext, useFailedReveal } from '../reveal';
+import { elicitationsByToolCallAtom } from '~/store/elicitation';
 import { scheduleMessageContentLayoutReconcile } from '~/hooks';
 import ToolCallGroup from '../ToolCallGroup';
 import { FoldHeaderContext } from '../rail';
@@ -514,6 +516,50 @@ describe('ToolCallGroup image hoisting', () => {
     expect(screen.getByRole('button')).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByTestId('inner-0')).toBeInTheDocument();
     expect(screen.getByTestId('inner-1')).toBeInTheDocument();
+  });
+
+  describe('with an open MCP elicitation', () => {
+    const runningParts = [
+      { part: makePart('t1', ''), idx: 0 },
+      { part: makePart('t2'), idx: 1 },
+    ];
+    const openElicitation = (toolCallId: string) =>
+      getDefaultStore().set(elicitationsByToolCallAtom, {
+        [toolCallId]: {
+          id: `elicitation-${toolCallId}`,
+          serverName: 'forms',
+          userId: 'user-1',
+          tool_call_id: toolCallId,
+          timestamp: 1,
+          request: { message: 'City?', requestedSchema: { type: 'object', properties: {} } },
+        },
+      });
+
+    afterEach(() => getDefaultStore().set(elicitationsByToolCallAtom, {}));
+
+    it('opens inside a completed phase, where a running call alone would stay folded', () => {
+      openElicitation('t1');
+      renderGroup({
+        ...baseProps,
+        parts: runningParts,
+        isSubmitting: true,
+        withinActivityPhase: true,
+      });
+
+      expect(screen.getByRole('button')).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByTestId('inner-0')).toBeInTheDocument();
+    });
+
+    it('reopens a group the reader collapsed when the server asks for input', () => {
+      renderGroup({ ...baseProps, parts: runningParts, isSubmitting: true });
+      fireEvent.click(screen.getByRole('button'));
+      expect(screen.getByRole('button')).toHaveAttribute('aria-expanded', 'false');
+
+      act(() => openElicitation('t1'));
+
+      expect(screen.getByRole('button')).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByTestId('inner-0')).toBeInTheDocument();
+    });
   });
 
   it('still expands on user toggle inside a completed phase', () => {
