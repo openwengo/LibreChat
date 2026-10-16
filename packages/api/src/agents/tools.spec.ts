@@ -88,6 +88,7 @@ import {
   getSkillToolDefinition,
   buildAuthoringSkillToolDescription,
   buildAuthoringSkillToolParameters,
+  withRunProvider,
 } from './tools';
 
 /** Portable ceiling for OpenAI-compatible tool description validators. */
@@ -1561,5 +1562,26 @@ describe('registerFileAuthoringTools', () => {
         parameters: { type: 'object', properties: {} } as LCTool['parameters'],
       }),
     ).toBe(false);
+  });
+});
+
+describe('withRunProvider', () => {
+  it("replaces an endpoint's name with the provider the run resolved, on a copy", () => {
+    const agent = { id: 'agent_custom', provider: 'wengoagent', tools: ['search_mcp_docs'] };
+
+    const runAgent = withRunProvider(agent, 'openAI');
+
+    expect(runAgent).toEqual({ ...agent, provider: 'openAI' });
+    expect(runAgent).not.toBe(agent);
+    expect(agent.provider).toBe('wengoagent');
+  });
+
+  it('returns the agent itself when the provider already matches or is unknown', () => {
+    const agent = { id: 'agent_openai', provider: 'openAI' };
+
+    expect(withRunProvider(agent, 'openAI')).toBe(agent);
+    expect(withRunProvider(agent, undefined)).toBe(agent);
+    expect(withRunProvider(agent, null)).toBe(agent);
+    expect(withRunProvider(agent, '')).toBe(agent);
   });
 });

@@ -3626,6 +3626,38 @@ describe('initializeClient — subagent loading', () => {
     );
   });
 
+  it('builds execution-time tools with the provider the primary agent runs on', async () => {
+    /** `initializeAgent` resolves a custom endpoint to `openAI` on a copy of the primary agent,
+     *  so the stored agent keeps the endpoint's name. MCP formats results by provider and
+     *  flattens an unrecognized one to text, which turned tool images into base64 text. */
+    const mcpTool = 'take_screenshot_mcp_Browser';
+    const primaryAgent = {
+      id: PRIMARY_ID,
+      name: 'Primary',
+      provider: 'wengoagent',
+      model: 'gpt-4',
+      tools: [],
+    };
+    mockInitializeAgent.mockResolvedValue({
+      ...makePrimaryConfig({}),
+      provider: 'openAI',
+      toolRegistry: new Map([[mcpTool, { name: mcpTool }]]),
+    });
+
+    await initializeClient({
+      req: makeSubagentReq(),
+      res: {},
+      signal: new AbortController().signal,
+      endpointOption: { ...makeEndpointOption(), agent: Promise.resolve(primaryAgent) },
+    });
+    await capturedToolExecuteOptions.loadTools([mcpTool], PRIMARY_ID);
+
+    expect(mockLoadToolsForExecution).toHaveBeenCalledTimes(1);
+    const { agent } = mockLoadToolsForExecution.mock.calls[0][0];
+    expect(agent).toEqual(expect.objectContaining({ id: PRIMARY_ID, provider: 'openAI' }));
+    expect(primaryAgent.provider).toBe('wengoagent');
+  });
+
   it('deduplicates repeated ids in subagents.agent_ids', async () => {
     const subAgent = await createAgent({
       id: DUPLICATE_SUBAGENT_ID,

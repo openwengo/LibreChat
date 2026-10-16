@@ -1,6 +1,7 @@
 const mockSaveBuffer = jest.fn();
 const mockDeleteFile = jest.fn();
 const mockGetStrategyFunctions = jest.fn();
+const mockWithRunProvider = jest.fn();
 const mockGetFileStrategy = jest.fn();
 const mockGetStorageMetadata = jest.fn();
 const mockResolveRequestTenantId = jest.fn();
@@ -56,6 +57,7 @@ jest.mock('@librechat/api', () => ({
   isDeploymentSkillFileSource: jest.fn(() => false),
   mergeDeploymentSkillIds: jest.fn((ids = []) => ids),
   resolveRequestTenantId: (...args) => mockResolveRequestTenantId(...args),
+  withRunProvider: (...args) => mockWithRunProvider(...args),
 }));
 
 jest.mock('librechat-data-provider', () => ({
@@ -85,7 +87,11 @@ const mockDb = {
 
 jest.mock('~/models', () => mockDb);
 
-const { getSkillToolDeps, getSkillManagementFileSaver } = require('./skillDeps');
+const {
+  getSkillToolDeps,
+  buildAgentToolContext,
+  getSkillManagementFileSaver,
+} = require('./skillDeps');
 
 describe('skillDeps saveSkillFileContent', () => {
   beforeEach(() => {
@@ -180,5 +186,20 @@ describe('skillDeps saveSkillFileContent', () => {
     });
     expect(mockSaveSkillManagementFileContent).toHaveBeenCalledWith(params);
     expect(mockSaveSkillFileContent).not.toHaveBeenCalled();
+  });
+});
+
+describe('buildAgentToolContext', () => {
+  it('builds execution-time tools from the provider the run resolved', () => {
+    /** A primary agent is initialized on a copy, so it keeps its custom endpoint's name. */
+    const agent = { id: 'agent_custom', provider: 'wengoagent', tools: ['search_mcp_docs'] };
+    const runAgent = { ...agent, provider: 'openAI' };
+    mockWithRunProvider.mockReturnValueOnce(runAgent);
+
+    const context = buildAgentToolContext({ agent, config: { provider: 'openAI' } });
+
+    expect(mockWithRunProvider).toHaveBeenCalledWith(agent, 'openAI');
+    expect(context.agent).toBe(runAgent);
+    expect(context.fileEncodingAgent.provider).toBe('openAI');
   });
 });

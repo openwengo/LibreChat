@@ -101,6 +101,7 @@ function assertImageDataWithinLimit(item: t.ImageContent): void {
 
 const RECOGNIZED_PROVIDERS = new Set([
   'google',
+  'vertexai',
   'anthropic',
   'openai',
   'azureopenai',

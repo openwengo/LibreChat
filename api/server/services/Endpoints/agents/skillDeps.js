@@ -16,6 +16,7 @@ const {
 const {
   checkAccess,
   isMemoryEnabled,
+  withRunProvider,
   resolveRequestTenantId,
   enrichWithSkillConfigurable,
   mergeDeploymentSkillIds,
@@ -234,7 +235,7 @@ function buildSkillPrimedIdsByName(manualSkillPrimes, alwaysApplySkillPrimes) {
  */
 function buildAgentToolContext({ agent, config }) {
   return {
-    agent,
+    agent: withRunProvider(agent, config.provider),
     fileEncodingAgent: {
       provider: config.provider,
       model_parameters: config.model_parameters,

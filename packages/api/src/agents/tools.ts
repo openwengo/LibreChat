@@ -95,6 +95,23 @@ export function isCodeArtifactToolOutput(output: { name: string; artifact?: unkn
   );
 }
 
+/**
+ * The agent that execution-time tools are built from, carrying the provider its run uses.
+ * `initializeAgent` resolves that provider (`openAI` for an OpenAI-compatible custom endpoint),
+ * but it may work on a copy, which leaves the agent with its endpoint's name. MCP formats results
+ * by provider and flattens them to text for a name it does not recognize, so a custom endpoint's
+ * tool images would reach the model as base64 text instead of image parts.
+ */
+export function withRunProvider<T extends { provider?: string | null }>(
+  agent: T,
+  provider: string | null | undefined,
+): T {
+  if (provider == null || provider === '' || agent.provider === provider) {
+    return agent;
+  }
+  return { ...agent, provider };
+}
+
 interface ToolDefLike {
   name: string;
   [key: string]: unknown;

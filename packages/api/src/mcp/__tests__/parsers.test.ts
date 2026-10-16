@@ -55,6 +55,7 @@ describe('formatToolContent', () => {
   describe('recognized providers', () => {
     const allProviders: t.Provider[] = [
       'google',
+      'vertexai',
       'anthropic',
       'openai',
       'azureopenai',
@@ -1267,7 +1268,7 @@ describe('formatToolContent', () => {
         ],
       };
 
-      const [content, artifacts] = formatToolContent(result, 'vertexai' as t.Provider, {
+      const [content, artifacts] = formatToolContent(result, 'unknown' as t.Provider, {
         serverName: 's',
         serverBinding: 'binding',
         toolName: 't',
@@ -1283,7 +1284,7 @@ describe('formatToolContent', () => {
     it('synthesizes the tool-declared app for an unrecognized provider', () => {
       const [, artifacts] = formatToolContent(
         { content: [{ type: 'text', text: 'done' }] },
-        'vertexai' as t.Provider,
+        'unknown' as t.Provider,
         {
           serverName: 's',
           serverBinding: 'binding',
@@ -1308,7 +1309,7 @@ describe('formatToolContent', () => {
         ],
       };
 
-      const [content, artifacts] = formatToolContent(result, 'vertexai' as t.Provider, {
+      const [content, artifacts] = formatToolContent(result, 'unknown' as t.Provider, {
         serverName: 's',
         serverBinding: 'binding',
         toolName: 't',
@@ -1333,7 +1334,7 @@ describe('formatToolContent', () => {
         ],
       };
 
-      const [content, artifacts] = formatToolContent(result, 'vertexai' as t.Provider, {
+      const [content, artifacts] = formatToolContent(result, 'unknown' as t.Provider, {
         serverName: 's',
         serverBinding: 'binding',
         toolName: 't',
@@ -1355,7 +1356,7 @@ describe('formatToolContent', () => {
         ],
       };
 
-      const [content, artifacts] = formatToolContent(result, 'vertexai' as t.Provider);
+      const [content, artifacts] = formatToolContent(result, 'unknown' as t.Provider);
 
       const resource = artifacts?.ui_resources?.data?.[0];
       expect(content).toContain('base64data');
@@ -1379,7 +1380,7 @@ describe('formatToolContent', () => {
         ],
       };
 
-      const [content, artifacts] = formatToolContent(result, 'vertexai' as t.Provider);
+      const [content, artifacts] = formatToolContent(result, 'unknown' as t.Provider);
 
       expect(content).toContain('data:image/png;base64,aW1hZ2U=');
       expect(artifacts?.content).toBeUndefined();
@@ -1412,7 +1413,7 @@ describe('formatToolContent', () => {
           ],
         };
 
-        expect(() => formatToolContent(result, 'vertexai' as t.Provider)).toThrow(
+        expect(() => formatToolContent(result, 'unknown' as t.Provider)).toThrow(
           'MCP image result exceeds maximum size of 3 bytes',
         );
       } finally {
@@ -1438,7 +1439,7 @@ describe('formatToolContent', () => {
         ],
       };
 
-      const [content, artifacts] = formatToolContent(result, 'vertexai' as t.Provider, {
+      const [content, artifacts] = formatToolContent(result, 'unknown' as t.Provider, {
         mcpApps: { enabled: false, legacyHtmlEnabled: false },
       });
 
@@ -1466,7 +1467,7 @@ describe('formatToolContent', () => {
         ],
       };
 
-      const [, artifacts] = formatToolContent(result, 'vertexai' as t.Provider, {
+      const [, artifacts] = formatToolContent(result, 'unknown' as t.Provider, {
         serverName: 's',
         serverBinding: 'binding',
         toolName: 't',
@@ -1598,7 +1599,7 @@ describe('formatToolContent', () => {
       const [, recognized] = formatToolContent(echoResult(resource), 'openai', appMetadata);
       const [, unrecognized] = formatToolContent(
         echoResult(resource),
-        'vertexai' as t.Provider,
+        'unknown' as t.Provider,
         appMetadata,
       );
 
