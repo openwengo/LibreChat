@@ -66,6 +66,7 @@ const {
   settleExistingRowsBeforeErrorTurn,
   resolveDisconnectSnapshotMode,
   markAbortedCompactionContent,
+  isSummarizationAvailable,
 } = require('@librechat/api');
 const { disposeClient } = require('~/server/cleanup');
 const {
@@ -189,12 +190,12 @@ function getPreliminaryResponseMessageId({ messageId, responseMessageId }) {
  * turn shapes that create or rewrite a user message.
  * @returns {{ status: number, code: string, error: string } | null}
  */
-function getCompactionRejection(req, { conversationId, parentMessageId }) {
-  if (req.config?.summarization?.enabled === false) {
+function getCompactionRejection(req, { conversationId, parentMessageId, endpoint }) {
+  if (!isSummarizationAvailable(req.config, endpoint)) {
     return {
       status: 400,
       code: 'COMPACTION_DISABLED',
-      error: 'Context compaction is disabled for this deployment.',
+      error: 'Context compaction is disabled for this endpoint.',
     };
   }
   if (!conversationId || conversationId === Constants.NEW_CONVO) {
@@ -807,6 +808,7 @@ const ResumableAgentController = async (req, res, next, initializeClient, addTit
     const rejection = getCompactionRejection(req, {
       conversationId: reqConversationId,
       parentMessageId,
+      endpoint: endpointOption?.endpoint ?? req.body?.endpoint,
     });
     if (rejection) {
       startupTelemetry?.end('rejected');

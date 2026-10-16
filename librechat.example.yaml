@@ -1382,6 +1382,26 @@ endpoints:
 #   retainRecent:
 #     turns: 2 # Keep the newest complete user/assistant turns outside the summary
 #     tokens: 2000 # Also preserve up to this many recent tokens
+#
+# Any endpoint (built-in, custom, or `agents` for saved agents) can override this block with its
+# own `summarization:`, which also governs manual compaction there. Precedence: this block, then
+# `endpoints.agents.summarization` for saved agents, then the endpoint the model runs on. Fields
+# override one by one; `trigger` is replaced whole. Naming a `provider` or `model` starts a new
+# summarizer target: `provider`, `model` and `parameters` are then not inherited, so credentials in
+# inherited `parameters` never reach a different provider. Not available under `endpoints.all`.
+# endpoints:
+#   anthropic:
+#     summarization:
+#       model: "claude-haiku-4-5" # Summarize Anthropic chats with Haiku on the same endpoint
+#   bedrock:
+#     summarization:
+#       trigger:
+#         type: "remaining_tokens"
+#         value: 20000
+#   custom:
+#     - name: "Ollama"
+#       summarization:
+#         enabled: false # No automatic or manual compaction on this endpoint
 
 # fileConfig:
 #   skills:

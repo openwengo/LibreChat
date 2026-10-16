@@ -549,6 +549,37 @@ describe('createEndpointsConfigService', () => {
       );
       expect(result?.FOO).toEqual(expect.objectContaining({ type: EModelEndpoint.custom }));
     });
+
+    it("sends only an endpoint's own compaction switch", async () => {
+      const deps = createMockDeps({
+        loadDefaultEndpointsConfig: jest.fn().mockResolvedValue({
+          [EModelEndpoint.openAI]: { userProvide: false, order: 0 },
+          [EModelEndpoint.anthropic]: { userProvide: false, order: 1 },
+          [EModelEndpoint.agents]: { userProvide: false, order: 2 },
+        }),
+        loadCustomEndpointsConfig: jest.fn().mockReturnValue({
+          ollama: { type: EModelEndpoint.custom, userProvide: false },
+        }),
+      });
+      const { getEndpointsConfig } = createEndpointsConfigService(deps);
+      const result = await getEndpointsConfig(
+        fakeReq({
+          config: appConfig({
+            summarization: { enabled: false },
+            endpoints: {
+              [EModelEndpoint.anthropic]: { summarization: { model: 'claude-haiku-4-5' } },
+              [EModelEndpoint.agents]: { summarization: { enabled: true } },
+              [EModelEndpoint.custom]: [{ name: 'Ollama', summarization: { enabled: false } }],
+            },
+          }),
+        }),
+      );
+
+      expect(result?.[EModelEndpoint.agents]?.compactionEnabled).toBe(true);
+      expect(result?.ollama?.compactionEnabled).toBe(false);
+      expect(result?.[EModelEndpoint.anthropic]).not.toHaveProperty('compactionEnabled');
+      expect(result?.[EModelEndpoint.openAI]).not.toHaveProperty('compactionEnabled');
+    });
   });
 
   describe('checkCapability', () => {

@@ -13,6 +13,7 @@ import type { ServerRequest, TCustomEndpointsConfig } from '~/types';
 import type { GetAppConfigOptions } from '~/app/service';
 import { loadCustomEndpointsConfig as defaultLoadCustomEndpoints } from '~/endpoints/custom';
 import { isCodeEnvironmentSelectionEnabled } from '~/code/protocol';
+import { getEndpointSummarization } from '~/agents/summarization';
 import { getAppConfigOptionsFromUser } from '~/app/service';
 import { getResponsesApiRouting } from './responses';
 
@@ -186,6 +187,14 @@ export function createEndpointsConfigService(deps: EndpointsConfigDeps): {
         userProvideSessionToken: process.env.BEDROCK_AWS_SESSION_TOKEN === AuthType.USER_PROVIDED,
         userProvideBearerToken: process.env.BEDROCK_AWS_BEARER_TOKEN === AuthType.USER_PROVIDED,
       };
+    }
+
+    /** Only an endpoint's own switch is sent; one without it inherits the startup default. */
+    for (const [endpoint, entry] of Object.entries(mergedConfig)) {
+      const compactionEnabled = getEndpointSummarization(appConfig.endpoints, endpoint)?.enabled;
+      if (entry && typeof compactionEnabled === 'boolean') {
+        mergedConfig[endpoint] = { ...entry, compactionEnabled };
+      }
     }
 
     return orderEndpointsConfig(mergedConfig as TEndpointsConfig);

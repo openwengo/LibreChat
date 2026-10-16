@@ -55,6 +55,7 @@ const {
   getScheduleMCPExecution,
   getMCPRequestContext,
   createSubagentCodeRouting,
+  isSummarizationAvailable,
 } = require('@librechat/api');
 const {
   ResourceType,
@@ -592,8 +593,7 @@ const initializeClientWithProvider = async ({
     }),
   };
 
-  const summarizationOptions =
-    appConfig?.summarization?.enabled === false ? { enabled: false } : { enabled: true };
+  const summarizationOptions = { enabled: isSummarizationAvailable(appConfig) };
 
   /**
    * Per-request map of per-subagent `createContentAggregator` instances

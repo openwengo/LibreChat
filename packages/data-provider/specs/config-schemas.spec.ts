@@ -1673,6 +1673,70 @@ describe('retainRecentConfigSchema', () => {
   });
 });
 
+describe('endpoint summarization', () => {
+  const summarization = {
+    enabled: false,
+    model: 'claude-haiku-4-5',
+    trigger: { type: 'remaining_tokens', value: 20000 },
+  };
+
+  it('parses on built-in, agents and custom endpoints', () => {
+    const result = configSchema.safeParse({
+      version: '1.3.7',
+      endpoints: {
+        [EModelEndpoint.anthropic]: { summarization },
+        [EModelEndpoint.bedrock]: { summarization },
+        [EModelEndpoint.agents]: { summarization },
+        [EModelEndpoint.custom]: [
+          {
+            name: 'Ollama',
+            apiKey: 'ollama',
+            baseURL: 'http://localhost:11434/v1',
+            models: { default: ['llama3'] },
+            summarization,
+          },
+        ],
+      },
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.data?.endpoints?.[EModelEndpoint.anthropic]?.summarization).toEqual(
+      summarization,
+    );
+    expect(result.data?.endpoints?.[EModelEndpoint.custom]?.[0]?.summarization).toEqual(
+      summarization,
+    );
+  });
+
+  it('is kept on Azure, whose base fields are picked one by one', () => {
+    const result = azureEndpointSchema.safeParse({
+      groups: [{ group: 'test-group', apiKey: 'test-key', models: { 'gpt-4': true } }],
+      summarization,
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.data?.summarization).toEqual(summarization);
+  });
+
+  it('rejects an invalid endpoint block', () => {
+    const result = endpointSchema.partial().safeParse({
+      summarization: { trigger: { type: 'token_count', value: 1000 } },
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it('is not part of `endpoints.all`, whose default is the top-level block', () => {
+    const result = configSchema.safeParse({
+      version: '1.3.7',
+      endpoints: { all: { summarization, streamRate: 25 } },
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.data?.endpoints?.all).toEqual({ streamRate: 25 });
+  });
+});
+
 describe('specsConfigSchema', () => {
   it('accepts an empty list (defaults applied)', () => {
     const result = specsConfigSchema.safeParse({ list: [] });

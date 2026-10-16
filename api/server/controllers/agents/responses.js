@@ -89,6 +89,7 @@ const {
   resolveAdmittedCodeEnvironmentDecision,
   resolvePersistableCodeEnvironmentDecision,
   createTerminalRunErrorObserver,
+  isSummarizationAvailable,
   announceReply,
   getConversationWriteContext,
 } = require('@librechat/api');
@@ -538,6 +539,7 @@ const executeResponse = async (envelope, { req, res }) => {
   const manualSkills = extractManualSkills(req.body);
   const isStreaming = request.stream === true;
   const summarizationConfig = appConfig?.summarization;
+  const summarizationAvailable = isSummarizationAvailable(appConfig);
 
   const uninspectableField = getBlockedOpaqueFileField(appConfig?.filters, request.input);
   if (uninspectableField != null) {
@@ -1333,7 +1335,7 @@ const executeResponse = async (envelope, { req, res }) => {
             emitClientToolDeferral,
           ),
           on_agent_log: agentLogHandlerObj,
-          ...(summarizationConfig?.enabled !== false
+          ...(summarizationAvailable
             ? buildSummarizationHandlers({ isStreaming: actuallyStreaming, res })
             : {}),
         };
@@ -1573,7 +1575,7 @@ const executeResponse = async (envelope, { req, res }) => {
             (callId, output) => aggregator.toolOutputs.set(callId, output),
           ),
           on_agent_log: agentLogHandlerObj,
-          ...(summarizationConfig?.enabled !== false
+          ...(summarizationAvailable
             ? buildSummarizationHandlers({ isStreaming: false, res })
             : {}),
         };

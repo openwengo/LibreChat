@@ -17,6 +17,7 @@ jest.mock('~/data-provider', () => ({
       ? { data: undefined, isError: false, isFetched: false }
       : (mockBalanceQuery() ?? { data: mockBalance(), isError: false, isFetched: true }),
   useGetLangfuseSessionLinkQuery: () => ({ data: undefined }),
+  useGetEndpointsQuery: () => ({ data: undefined }),
 }));
 
 jest.mock('~/hooks/AuthContext', () => ({
@@ -32,6 +33,7 @@ jest.mock('~/hooks/Chat/useCompactConversation', () => ({
   __esModule: true,
   default: () => ({ compact: jest.fn(), canCompact: false, isCompacting: false }),
   supportsCompaction: () => false,
+  isCompactionEnabled: () => false,
 }));
 
 jest.mock('./Breakdown', () => ({

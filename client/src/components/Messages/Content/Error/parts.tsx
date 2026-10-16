@@ -19,8 +19,8 @@ import type {
 } from 'librechat-data-provider';
 import type { ErrorSource } from './source';
 import { isUserProvidedEndpointConfig } from '~/components/Nav/SettingsTabs/ProviderKeys/utils';
+import { isCompactionEnabled, supportsCompaction } from '~/hooks/Chat/useCompactConversation';
 import { useGetEndpointsQuery, useGetStartupConfig } from '~/data-provider';
-import { supportsCompaction } from '~/hooks/Chat/useCompactConversation';
 import { useAgentsMapContext } from '~/Providers/AgentsMapContext';
 import { useExpandCollapse, useLocalize } from '~/hooks';
 import { ChatContext } from '~/Providers/ChatContext';
@@ -184,7 +184,8 @@ function resolveCredentialOwnership(
  * ownership and the key dialog resolve against; after a handoff, that is the agent the handoff
  * made active, and in a parallel run, the agent of the error's own lane. An endpoint named by the
  * payload itself outranks all of them. Compaction is a
- * conversation action, so it stays keyed to the row's endpoint.
+ * conversation action, so it stays keyed to the row's endpoint, and the endpoint switch it obeys
+ * is that of the conversation's own agent, which is what a compaction runs on.
  */
 export function useErrorEndpoint(source?: ErrorSource, payloadEndpoint?: string): ErrorEndpoint {
   const chat = useContext(ChatContext);
@@ -206,6 +207,8 @@ export function useErrorEndpoint(source?: ErrorSource, payloadEndpoint?: string)
       ? (chat?.conversation?.agent_id ?? undefined)
       : undefined;
   const partAgentId = source?.partAgentId;
+  const compactionEndpoint = chat?.conversation?.endpoint ?? undefined;
+  const compactionAgentId = chat?.conversation?.agent_id ?? undefined;
 
   return useMemo(() => {
     const agentRow = partAgentId != null || isAgentsEndpoint(rowEndpoint);
@@ -226,9 +229,14 @@ export function useErrorEndpoint(source?: ErrorSource, payloadEndpoint?: string)
       userProvidesCredentials: resolveCredentialOwnership(endpointsConfig, endpoint),
       compactionAvailable:
         inChat &&
-        startupConfig?.compactionEnabled === true &&
-        startupConfig.interface?.contextUsage !== false &&
-        supportsCompaction(rowEndpoint),
+        startupConfig?.interface?.contextUsage !== false &&
+        supportsCompaction(rowEndpoint) &&
+        isCompactionEnabled({
+          defaultEnabled: startupConfig?.compactionEnabled === true,
+          endpointsConfig,
+          endpoint: compactionEndpoint,
+          provider: agentsMap?.[compactionAgentId ?? '']?.provider,
+        }),
       endpointsConfig,
     };
   }, [
@@ -238,6 +246,8 @@ export function useErrorEndpoint(source?: ErrorSource, payloadEndpoint?: string)
     conversationAgentId,
     partAgentId,
     payloadEndpoint,
+    compactionEndpoint,
+    compactionAgentId,
     agentsMap,
     endpointsConfig,
     startupConfig?.compactionEnabled,

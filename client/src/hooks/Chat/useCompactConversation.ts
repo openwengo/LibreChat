@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { atom, useAtom } from 'jotai';
-import { Constants, isCompactedLeaf, isAssistantsEndpoint } from 'librechat-data-provider';
+import {
+  Constants,
+  EModelEndpoint,
+  isCompactedLeaf,
+  getEndpointField,
+  isAgentsEndpoint,
+  isAssistantsEndpoint,
+} from 'librechat-data-provider';
+import type { TEndpointsConfig } from 'librechat-data-provider';
 import { useLatestMessage } from '~/hooks/Messages/useLatestMessage';
 import { useChatContext } from '~/Providers/ChatContext';
 import { useChatActions } from './facade';
@@ -14,6 +22,36 @@ export const compactingConversationAtom = atom<string | null>(null);
  */
 export const supportsCompaction = (endpoint?: string | null): boolean =>
   endpoint != null && endpoint !== '' && !isAssistantsEndpoint(endpoint);
+
+/**
+ * Whether compaction is on for a conversation, in the order the server resolves it: the
+ * endpoint the model runs on, then the `agents` endpoint for a saved agent, then the deployment
+ * default. `provider` is a saved agent's own endpoint; while it is unknown only the agents
+ * endpoint's switch and the default apply.
+ */
+export function isCompactionEnabled({
+  defaultEnabled,
+  endpointsConfig,
+  endpoint,
+  provider,
+}: {
+  defaultEnabled: boolean;
+  endpointsConfig?: TEndpointsConfig | null;
+  endpoint?: string | null;
+  provider?: string | null;
+}): boolean {
+  if (!supportsCompaction(endpoint)) {
+    return false;
+  }
+  if (!isAgentsEndpoint(endpoint)) {
+    return getEndpointField(endpointsConfig, endpoint, 'compactionEnabled') ?? defaultEnabled;
+  }
+  return (
+    getEndpointField(endpointsConfig, provider, 'compactionEnabled') ??
+    getEndpointField(endpointsConfig, EModelEndpoint.agents, 'compactionEnabled') ??
+    defaultEnabled
+  );
+}
 
 /**
  * Manual context compaction. Submits a summarize-only turn hung off the

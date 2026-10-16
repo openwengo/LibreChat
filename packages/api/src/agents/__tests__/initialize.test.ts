@@ -50,7 +50,13 @@ import {
   configSchema,
 } from 'librechat-data-provider';
 import type { IMongoFile } from '@librechat/data-schemas';
-import type { Agent, TFile, FiltersConfig, AgentInstructionsPrompt } from 'librechat-data-provider';
+import type {
+  Agent,
+  TFile,
+  TEndpoint,
+  FiltersConfig,
+  AgentInstructionsPrompt,
+} from 'librechat-data-provider';
 import type { ServerRequest, InitializeResultBase, EndpointTokenConfig } from '~/types';
 import type { ResolveLinkedInstructions } from '../instructions/linked';
 import type { InitializeAgentDbMethods } from '../initialize';
@@ -173,6 +179,7 @@ function createMocks(overrides?: {
     parameters?: object;
   }>;
   structuredTools?: unknown[];
+  customEndpointConfig?: Partial<TEndpoint>;
 }) {
   const {
     provider = Providers.OPENAI,
@@ -186,6 +193,7 @@ function createMocks(overrides?: {
     providerTools,
     loadedToolDefinitions = [],
     structuredTools = [],
+    customEndpointConfig,
   } = overrides ?? {};
 
   const resolvedOverrideProvider = overrideProvider ?? provider;
@@ -214,6 +222,7 @@ function createMocks(overrides?: {
   mockGetProviderConfig.mockReturnValue({
     getOptions: mockGetOptions,
     overrideProvider: resolvedOverrideProvider,
+    customEndpointConfig,
   });
 
   mockExtractLibreChatParams.mockReturnValue({
@@ -6212,5 +6221,100 @@ describe('initializeAgent turn delivery routing', () => {
     const [toolsOrder] = loadTools.mock.invocationCallOrder;
     expect(optionsOrder).toBeLessThan(filesOrder);
     expect(filesOrder).toBeLessThan(toolsOrder);
+  });
+});
+
+describe('initializeAgent — endpoint summarization', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("layers a saved agent's provider block over the agents and global blocks", async () => {
+    const { agent, req, res, loadTools, db } = createMocks({ provider: EModelEndpoint.anthropic });
+    agent.id = 'agent_saved';
+    req.config = {
+      summarization: {
+        enabled: true,
+        provider: EModelEndpoint.openAI,
+        model: 'gpt-4o-mini',
+        parameters: { apiKey: 'global-key' },
+        prompt: 'global',
+      },
+      endpoints: {
+        [EModelEndpoint.agents]: {
+          summarization: { prompt: 'agents', trigger: { type: 'token_ratio', value: 0.7 } },
+        },
+        [EModelEndpoint.anthropic]: { summarization: { model: 'claude-haiku-4-5' } },
+      },
+    } as unknown as ServerRequest['config'];
+
+    const result = await initializeAgent(
+      {
+        req,
+        res,
+        agent,
+        loadTools,
+        endpointOption: { endpoint: EModelEndpoint.agents },
+        allowedProviders: new Set([EModelEndpoint.anthropic]),
+        isInitialAgent: true,
+      },
+      db,
+    );
+
+    expect(result.summarization).toEqual({
+      enabled: true,
+      model: 'claude-haiku-4-5',
+      prompt: 'agents',
+      trigger: { type: 'token_ratio', value: 0.7 },
+    });
+  });
+
+  it('reads the matched custom endpoint and skips the agents block for an ephemeral agent', async () => {
+    const { agent, req, res, loadTools, db } = createMocks({
+      provider: 'EduGPT',
+      overrideProvider: Providers.OPENAI,
+      customEndpointConfig: { name: 'EduGPT', summarization: { enabled: false } },
+    });
+    req.config = {
+      summarization: { enabled: true },
+      endpoints: {
+        [EModelEndpoint.agents]: { summarization: { prompt: 'agents' } },
+      },
+    } as unknown as ServerRequest['config'];
+
+    const result = await initializeAgent(
+      {
+        req,
+        res,
+        agent,
+        loadTools,
+        /** An added conversation reuses a saved agent's request, so the id decides, not this. */
+        endpointOption: { endpoint: EModelEndpoint.agents },
+        allowedProviders: new Set(),
+        isInitialAgent: true,
+      },
+      db,
+    );
+
+    expect(result.summarization).toEqual({ enabled: false });
+  });
+
+  it('leaves summarization unset when nothing is configured', async () => {
+    const { agent, req, res, loadTools, db } = createMocks();
+
+    const result = await initializeAgent(
+      {
+        req,
+        res,
+        agent,
+        loadTools,
+        endpointOption: { endpoint: EModelEndpoint.openAI },
+        allowedProviders: new Set(),
+        isInitialAgent: true,
+      },
+      db,
+    );
+
+    expect(result.summarization).toBeUndefined();
   });
 });

@@ -743,6 +743,50 @@ export const defaultAssistantsVersion = {
   [EModelEndpoint.azureAssistants]: 1,
 };
 
+export const summarizationTriggerSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('token_ratio'),
+    value: z.number().finite().min(0).max(1),
+  }),
+  z.object({
+    type: z.literal('remaining_tokens'),
+    value: z.number().finite().int().positive(),
+  }),
+  z.object({
+    type: z.literal('messages_to_refine'),
+    value: z.number().finite().int().positive(),
+  }),
+]);
+
+export const contextPruningSchema = z.object({
+  enabled: z.boolean().optional(),
+  keepLastAssistants: z.number().min(0).max(10).optional(),
+  softTrimRatio: z.number().min(0).max(1).optional(),
+  hardClearRatio: z.number().min(0).max(1).optional(),
+  minPrunableToolChars: z.number().min(0).optional(),
+});
+
+export const retainRecentConfigSchema = z.object({
+  turns: z.number().min(0).max(20).optional(),
+  tokens: z.number().positive().optional(),
+});
+
+export const summarizationConfigSchema = z.object({
+  enabled: z.boolean().optional(),
+  provider: z.string().optional(),
+  model: z.string().optional(),
+  parameters: z.record(z.union([z.string(), z.number(), z.boolean(), z.null()])).optional(),
+  trigger: summarizationTriggerSchema.optional(),
+  prompt: z.string().optional(),
+  updatePrompt: z.string().optional(),
+  reserveRatio: z.number().min(0).max(1).optional(),
+  maxSummaryTokens: z.number().positive().optional(),
+  contextPruning: contextPruningSchema.optional(),
+  retainRecent: retainRecentConfigSchema.optional(),
+});
+
+export type SummarizationConfig = z.infer<typeof summarizationConfigSchema>;
+
 export const baseEndpointSchema = z.object({
   /**
    * Milliseconds between visible streamed chunks. Agents SDK-backed
@@ -826,6 +870,14 @@ export const baseEndpointSchema = z.object({
   reasoningLabelMaxPerRun: z.number().int().positive().optional(),
   /** Maximum characters allowed in a single tool result before truncation. */
   maxToolResultChars: z.number().positive().optional(),
+  /**
+   * Context compaction for runs on this endpoint, layered field by field over the top-level
+   * `summarization` block (and, for saved agents, over `endpoints.agents.summarization`).
+   * `trigger` replaces the inherited trigger whole. Setting `provider` or `model` names a new
+   * summarizer target, so neither those nor `parameters` are inherited from the layer below.
+   * Not available under `endpoints.all`: the top-level block is the deployment default.
+   */
+  summarization: summarizationConfigSchema.optional(),
 });
 
 export type TBaseEndpoint = z.infer<typeof baseEndpointSchema>;
@@ -2125,6 +2177,7 @@ export const azureEndpointSchema = z
         reasoningLabelUpdateChars: true,
         reasoningLabelUpdateIntervalMs: true,
         reasoningLabelMaxPerRun: true,
+        summarization: true,
       })
       .partial(),
   );
@@ -3137,7 +3190,8 @@ export type TStartupConfig = {
   langfuseConnectionAccess?: boolean;
   insightsEnabled?: boolean;
   /** Manual context compaction, gated by the same `summarization.enabled`
-   *  switch that governs the automatic detour. */
+   *  switch that governs the automatic detour. The deployment default: an
+   *  endpoint's own `TConfig.compactionEnabled` overrides it. */
   compactionEnabled?: boolean;
   /** Conversation-owned code-environment decision protocol supported by the API.
    * Clients must not emit selection-less decisions unless this is advertised. */
@@ -3518,50 +3572,6 @@ export const memorySchema = z.object({
 });
 
 export type TMemoryConfig = DeepPartial<z.infer<typeof memorySchema>>;
-
-export const summarizationTriggerSchema = z.discriminatedUnion('type', [
-  z.object({
-    type: z.literal('token_ratio'),
-    value: z.number().finite().min(0).max(1),
-  }),
-  z.object({
-    type: z.literal('remaining_tokens'),
-    value: z.number().finite().int().positive(),
-  }),
-  z.object({
-    type: z.literal('messages_to_refine'),
-    value: z.number().finite().int().positive(),
-  }),
-]);
-
-export const contextPruningSchema = z.object({
-  enabled: z.boolean().optional(),
-  keepLastAssistants: z.number().min(0).max(10).optional(),
-  softTrimRatio: z.number().min(0).max(1).optional(),
-  hardClearRatio: z.number().min(0).max(1).optional(),
-  minPrunableToolChars: z.number().min(0).optional(),
-});
-
-export const retainRecentConfigSchema = z.object({
-  turns: z.number().min(0).max(20).optional(),
-  tokens: z.number().positive().optional(),
-});
-
-export const summarizationConfigSchema = z.object({
-  enabled: z.boolean().optional(),
-  provider: z.string().optional(),
-  model: z.string().optional(),
-  parameters: z.record(z.union([z.string(), z.number(), z.boolean(), z.null()])).optional(),
-  trigger: summarizationTriggerSchema.optional(),
-  prompt: z.string().optional(),
-  updatePrompt: z.string().optional(),
-  reserveRatio: z.number().min(0).max(1).optional(),
-  maxSummaryTokens: z.number().positive().optional(),
-  contextPruning: contextPruningSchema.optional(),
-  retainRecent: retainRecentConfigSchema.optional(),
-});
-
-export type SummarizationConfig = z.infer<typeof summarizationConfigSchema>;
 
 const customEndpointsSchema = z.array(endpointSchema.partial()).optional();
 
@@ -4077,9 +4087,11 @@ export const configSchema = z.object({
        * `baseEndpointSchema` are inherited here automatically — no list to
        * maintain (contrast `azureEndpointSchema`, which enumerates via
        * `.pick()`). Resolution order at read sites is `all` > the named
-       * endpoint > a custom endpoint's own config.
+       * endpoint > a custom endpoint's own config. `summarization` is
+       * omitted: the top-level block is its default, and named endpoints
+       * override it rather than the other way around.
        */
-      all: baseEndpointSchema.omit({ baseURL: true }).optional(),
+      all: baseEndpointSchema.omit({ baseURL: true, summarization: true }).optional(),
       [EModelEndpoint.openAI]: modelListEndpointSchema.optional(),
       [EModelEndpoint.google]: modelListEndpointSchema.optional(),
       [EModelEndpoint.anthropic]: anthropicEndpointSchema.optional(),

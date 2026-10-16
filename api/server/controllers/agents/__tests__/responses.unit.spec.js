@@ -200,6 +200,7 @@ jest.mock('@librechat/agents', () => ({
 jest.mock('@librechat/api', () => ({
   getAgentErrorMetadata: (...args) =>
     jest.requireActual('@librechat/api').getAgentErrorMetadata(...args),
+  isSummarizationAvailable: jest.requireActual('@librechat/api').isSummarizationAvailable,
   getConversationWriteContext: (...args) =>
     jest.requireActual('@librechat/api').getConversationWriteContext(...args),
   announceReply: jest.fn().mockResolvedValue(undefined),
