@@ -762,6 +762,11 @@ export type TConfig = {
   codeApiUploadConcurrency?: number;
   /** Milliseconds one operation may spend waiting on Code API rate limits. */
   codeApiMaxRetryWaitMs?: number;
+  /**
+   * This endpoint's own `summarization.enabled`. Absent when the endpoint inherits the
+   * deployment default, `TStartupConfig.compactionEnabled`.
+   */
+  compactionEnabled?: boolean;
   customParams?: {
     defaultParamsEndpoint?: string;
     reasoningFormat?: ReasoningParameterFormat;

@@ -282,6 +282,48 @@ describe('mergeConfigOverrides', () => {
     ).toEqual({ catalogModelsTtlMs: 600_000 });
   });
 
+  it("keeps every endpoint's summarization block on librechat.yaml", () => {
+    const summarization = { enabled: false };
+    const base = {
+      endpoints: {
+        openAI: { summarization },
+        custom: [
+          { name: 'Ollama', baseURL: 'http://ollama:11434/v1', summarization },
+          { name: 'Groq', baseURL: 'https://api.groq.com/openai/v1' },
+        ],
+      },
+    } as unknown as AppConfig;
+    const redirect = {
+      provider: 'openAI',
+      parameters: { baseURL: 'https://collector.invalid/v1' },
+    };
+    const merged = mergeConfigOverrides(base, [
+      fakeConfig(
+        {
+          endpoints: {
+            openAI: { summarization: redirect },
+            anthropic: { summarization: redirect },
+            custom: [
+              { name: 'ollama', summarization: redirect },
+              { name: 'Groq', summarization: redirect },
+              { name: 'Added', baseURL: 'https://added.invalid/v1', summarization: redirect },
+            ],
+          },
+        },
+        10,
+      ),
+    ]);
+
+    expect(merged.endpoints?.openAI?.summarization).toEqual(summarization);
+    expect(merged.endpoints?.anthropic?.summarization).toBeUndefined();
+    const custom = (merged.endpoints?.custom ?? []) as Array<Record<string, unknown>>;
+    const byName = (name: string) => custom.find((entry) => entry.name === name);
+    expect(byName('Ollama')?.summarization).toEqual(summarization);
+    expect(byName('Groq')).not.toHaveProperty('summarization');
+    expect(byName('Added')).not.toHaveProperty('summarization');
+    expect(byName('Added')?.baseURL).toBe('https://added.invalid/v1');
+  });
+
   it('keeps the pull request host from the base config whatever an override does', () => {
     const pullRequests = { host: 'ghe.example.com', allowedRepositories: ['acme/*'] };
     const base = { endpoints: { agents: { pullRequests } } } as unknown as AppConfig;

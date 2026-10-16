@@ -79,6 +79,7 @@ const {
   resolveEventMCPStrict,
   checkMCPLoad,
   markHeadlessElicitations,
+  isSummarizationAvailable,
 } = require('@librechat/api');
 const {
   resolveSubagents,
@@ -650,8 +651,7 @@ const initializeClientWithProvider = async ({
     },
   });
 
-  const summarizationOptions =
-    appConfig?.summarization?.enabled === false ? { enabled: false } : { enabled: true };
+  const summarizationOptions = { enabled: isSummarizationAvailable(appConfig) };
 
   /**
    * Per-request map of per-subagent `createContentAggregator` instances

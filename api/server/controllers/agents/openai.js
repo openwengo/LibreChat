@@ -95,6 +95,7 @@ const {
   getModelEndUsage,
   hasEntityEmbeddings,
   createGeneratedFileQueue,
+  isSummarizationAvailable,
 } = require('@librechat/api');
 const {
   buildSummarizationHandlers,
@@ -1040,7 +1041,7 @@ const executeOpenAIChatCompletion = async (envelope, { req, res }) => {
         on_agent_log: agentLogHandlerObj,
         on_custom_event: createHandler(),
         on_tool_execute: createToolExecuteHandler(toolExecuteOptions),
-        ...(summarizationConfig?.enabled !== false
+        ...(isSummarizationAvailable(appConfig)
           ? buildSummarizationHandlers({ isStreaming, res })
           : {}),
       };

@@ -133,6 +133,7 @@ jest.mock('@librechat/api', () => ({
   resolvePersistableCodeEnvironmentDecision: (...args) =>
     jest.requireActual('@librechat/api').resolvePersistableCodeEnvironmentDecision(...args),
   getSafeErrorMetadata: jest.requireActual('@librechat/api').getSafeErrorMetadata,
+  isSummarizationAvailable: jest.requireActual('@librechat/api').isSummarizationAvailable,
   logGenerationStartFailure: jest.requireActual('@librechat/api').logGenerationStartFailure,
   startAgentProjectContextResolution:
     jest.requireActual('@librechat/api').startAgentProjectContextResolution,

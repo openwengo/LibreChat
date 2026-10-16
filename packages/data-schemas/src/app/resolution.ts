@@ -3156,7 +3156,44 @@ function preserveBaseOnlyPaths<T extends AppConfig>(baseConfig: AppConfig, merge
     const value = getPath(baseConfig, segments);
     if (getPath(result, segments) !== value) result = setPath(result, segments, value);
   }
-  return result as T;
+  return preserveCustomEndpointSummarization(baseConfig, result) as T;
+}
+
+const CUSTOM_ENDPOINTS_PATH = 'endpoints.custom';
+
+/**
+ * A custom endpoint's `summarization` block is the base config's, as a named endpoint's is
+ * (`BASE_ONLY_CONFIG_PATHS`): it picks the summarizer, provider and client options included, that
+ * the endpoint's requests and credential reach. Endpoints pair by name as the merge folds it; one
+ * the base config does not define has no block.
+ */
+function preserveCustomEndpointSummarization(baseConfig: AppConfig, merged: unknown): unknown {
+  const segments = CUSTOM_ENDPOINTS_PATH.split('.');
+  const entries = getPath(merged, segments);
+  if (!Array.isArray(entries)) {
+    return merged;
+  }
+  const baseBlocks = new Map<string, unknown>();
+  const baseEntries = getPath(baseConfig, segments);
+  for (const entry of Array.isArray(baseEntries) ? baseEntries : []) {
+    if (isPlainObject(entry) && typeof entry.name === 'string') {
+      baseBlocks.set(foldConfigMergeKey(CUSTOM_ENDPOINTS_PATH, entry.name), entry.summarization);
+    }
+  }
+  let changed = false;
+  const held = entries.map((entry: unknown) => {
+    if (!isPlainObject(entry) || typeof entry.name !== 'string') {
+      return entry;
+    }
+    const baseBlock = baseBlocks.get(foldConfigMergeKey(CUSTOM_ENDPOINTS_PATH, entry.name));
+    if (entry.summarization === baseBlock) {
+      return entry;
+    }
+    changed = true;
+    const { summarization: _layerBlock, ...rest } = entry;
+    return baseBlock === undefined ? rest : { ...rest, summarization: baseBlock };
+  });
+  return changed ? setPath(merged, segments, held) : merged;
 }
 
 /** Whether a runtime-config interface field reads as OFF in either of its two shapes:

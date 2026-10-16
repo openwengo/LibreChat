@@ -159,9 +159,18 @@ export const BASE_PRINCIPAL_CONFIG_SECTIONS = ['langfuse'] as const;
  * replica looks for a shared answer. Vertex AI always authenticates with the deployment's service
  * account: its key file (a path, inline JSON or a URL the server fetches) and its region, which
  * is part of the API host, stay librechat.yaml's. The admin catalog's model-list lifetime is one
- * value for the whole deployment, which `GET /api/admin/config/meta` reports. */
+ * value for the whole deployment, which `GET /api/admin/config/meta` reports. An endpoint's own
+ * `summarization` block picks the summarizer (provider, model, client options) its requests, and
+ * the credential they carry, reach; a custom endpoint's is held the same way by name
+ * (`withBaseOnlyValues`). */
 export const BASE_ONLY_CONFIG_PATHS = [
   'endpoints.agents.sdkRuntimes',
+  'endpoints.openAI.summarization',
+  'endpoints.google.summarization',
+  'endpoints.anthropic.summarization',
+  'endpoints.azureOpenAI.summarization',
+  'endpoints.bedrock.summarization',
+  'endpoints.agents.summarization',
   'endpoints.agents.pullRequests.provider',
   'endpoints.agents.pullRequests.host',
   'endpoints.agents.pullRequests.oauth',
@@ -1000,6 +1009,66 @@ export enum AgentCapabilities {
   agent_builder = 'agent_builder',
 }
 
+export const summarizationTriggerSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('token_ratio'),
+    value: z.number().finite().min(0).max(1),
+  }),
+  z.object({
+    type: z.literal('remaining_tokens'),
+    value: z.number().finite().int().positive(),
+  }),
+  z.object({
+    type: z.literal('messages_to_refine'),
+    value: z.number().finite().int().positive(),
+  }),
+]);
+
+export const contextPruningSchema = z.object({
+  enabled: z.boolean().optional(),
+  keepLastAssistants: z.number().min(0).max(10).optional(),
+  softTrimRatio: z.number().min(0).max(1).optional(),
+  hardClearRatio: z.number().min(0).max(1).optional(),
+  minPrunableToolChars: z.number().min(0).optional(),
+});
+
+export const retainRecentConfigSchema = z.object({
+  turns: z.number().min(0).max(20).optional(),
+  tokens: z.number().positive().optional(),
+});
+
+/**
+ * When a run compacts on its own. `threshold` is the share of the agent's context budget at which
+ * a run compacts before its next model call; `false` turns that off. `overflowRecovery` reads a
+ * generic provider rejection of a near-full prompt as a context overflow, so the run compacts and
+ * retries once instead of failing.
+ */
+export const compactionPolicySchema = z.object({
+  threshold: z.union([z.number().gt(0).max(1), z.literal(false)]).optional(),
+  overflowRecovery: z.boolean().optional(),
+});
+
+export type CompactionPolicy = z.infer<typeof compactionPolicySchema>;
+
+export const summarizationConfigSchema = z.object({
+  enabled: z.boolean().optional(),
+  provider: z.string().optional(),
+  model: z.string().optional(),
+  parameters: z
+    .record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]))
+    .optional(),
+  trigger: summarizationTriggerSchema.optional(),
+  prompt: z.string().optional(),
+  updatePrompt: z.string().optional(),
+  reserveRatio: z.number().min(0).max(1).optional(),
+  maxSummaryTokens: z.number().positive().optional(),
+  contextPruning: contextPruningSchema.optional(),
+  retainRecent: retainRecentConfigSchema.optional(),
+  compaction: compactionPolicySchema.optional(),
+});
+
+export type SummarizationConfig = z.infer<typeof summarizationConfigSchema>;
+
 export const baseEndpointSchema = z.object({
   /**
    * Milliseconds between visible streamed chunks. Agents SDK-backed
@@ -1103,6 +1172,14 @@ export const baseEndpointSchema = z.object({
    * it.
    */
   promptCacheRetention: z.union([z.literal('in-memory'), z.literal('24h')]).optional(),
+  /**
+   * Context compaction for runs on this endpoint, layered field by field over the top-level
+   * `summarization` block (and, for saved agents, over `endpoints.agents.summarization`).
+   * `trigger` replaces the inherited trigger whole. Setting `provider` or `model` names a new
+   * summarizer target, so neither those nor `parameters` are inherited from the layer below.
+   * Not available under `endpoints.all`: the top-level block is the deployment default.
+   */
+  summarization: summarizationConfigSchema.optional(),
 });
 
 export type TBaseEndpoint = z.infer<typeof baseEndpointSchema>;
@@ -3509,6 +3586,7 @@ export const azureEndpointSchema = z
         promptCacheScope: true,
         promptCacheRetention: true,
         vision: true,
+        summarization: true,
       })
       .partial(),
   );
@@ -5062,7 +5140,8 @@ export type TStartupConfig = {
   /** The provider users can connect their own account to, from `pullRequests.oauth`. */
   pullRequestsConnect?: PullRequestProvider;
   /** Manual context compaction, gated by the same `summarization.enabled`
-   *  switch that governs the automatic detour. */
+   *  switch that governs the automatic detour. The deployment default: an
+   *  endpoint's own `TConfig.compactionEnabled` overrides it. */
   compactionEnabled?: boolean;
   queuedCompactionEnabled?: boolean;
   /** Conversation-owned code-environment decision protocol supported by the API.
@@ -5473,66 +5552,6 @@ export const memorySchema = z.object({
 });
 
 export type TMemoryConfig = DeepPartial<z.infer<typeof memorySchema>>;
-
-export const summarizationTriggerSchema = z.discriminatedUnion('type', [
-  z.object({
-    type: z.literal('token_ratio'),
-    value: z.number().finite().min(0).max(1),
-  }),
-  z.object({
-    type: z.literal('remaining_tokens'),
-    value: z.number().finite().int().positive(),
-  }),
-  z.object({
-    type: z.literal('messages_to_refine'),
-    value: z.number().finite().int().positive(),
-  }),
-]);
-
-export const contextPruningSchema = z.object({
-  enabled: z.boolean().optional(),
-  keepLastAssistants: z.number().min(0).max(10).optional(),
-  softTrimRatio: z.number().min(0).max(1).optional(),
-  hardClearRatio: z.number().min(0).max(1).optional(),
-  minPrunableToolChars: z.number().min(0).optional(),
-});
-
-export const retainRecentConfigSchema = z.object({
-  turns: z.number().min(0).max(20).optional(),
-  tokens: z.number().positive().optional(),
-});
-
-/**
- * When a run compacts on its own. `threshold` is the share of the agent's context budget at which
- * a run compacts before its next model call; `false` turns that off. `overflowRecovery` reads a
- * generic provider rejection of a near-full prompt as a context overflow, so the run compacts and
- * retries once instead of failing.
- */
-export const compactionPolicySchema = z.object({
-  threshold: z.union([z.number().gt(0).max(1), z.literal(false)]).optional(),
-  overflowRecovery: z.boolean().optional(),
-});
-
-export type CompactionPolicy = z.infer<typeof compactionPolicySchema>;
-
-export const summarizationConfigSchema = z.object({
-  enabled: z.boolean().optional(),
-  provider: z.string().optional(),
-  model: z.string().optional(),
-  parameters: z
-    .record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]))
-    .optional(),
-  trigger: summarizationTriggerSchema.optional(),
-  prompt: z.string().optional(),
-  updatePrompt: z.string().optional(),
-  reserveRatio: z.number().min(0).max(1).optional(),
-  maxSummaryTokens: z.number().positive().optional(),
-  contextPruning: contextPruningSchema.optional(),
-  retainRecent: retainRecentConfigSchema.optional(),
-  compaction: compactionPolicySchema.optional(),
-});
-
-export type SummarizationConfig = z.infer<typeof summarizationConfigSchema>;
 
 const customEndpointsSchema = z.array(endpointSchema.partial()).optional();
 
@@ -6046,9 +6065,11 @@ const endpointsSchema = z
      * `baseEndpointSchema` are inherited here automatically — no list to
      * maintain (contrast `azureEndpointSchema`, which enumerates via
      * `.pick()`). Resolution order at read sites is `all` > the named
-     * endpoint > a custom endpoint's own config.
+     * endpoint > a custom endpoint's own config. `summarization` is
+     * omitted: the top-level block is its default, and named endpoints
+     * override it rather than the other way around.
      */
-    all: baseEndpointSchema.omit({ baseURL: true }).optional(),
+    all: baseEndpointSchema.omit({ baseURL: true, summarization: true }).optional(),
     [EModelEndpoint.openAI]: modelListEndpointSchema.optional(),
     [EModelEndpoint.google]: googleEndpointSchema.optional(),
     [EModelEndpoint.anthropic]: anthropicEndpointSchema.optional(),

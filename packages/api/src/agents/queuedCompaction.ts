@@ -5,6 +5,7 @@ import type { Response } from 'express';
 import type { IJobStoreV2 } from '~/stream/interfaces/IJobStore';
 import type { SteerRunContext } from './steering/request';
 import type { ServerRequest } from '~/types/http';
+import { isSummarizationAvailable } from './summarization';
 import { getSafeErrorMetadata } from '~/utils/errors';
 
 type CompactionStore = Pick<IJobStoreV2, 'getJob' | 'updateQueuedCompaction'>;
@@ -20,13 +21,17 @@ export function supportsQueuedCompaction(): boolean {
   return sdkRun.supportsQueuedCompaction === true;
 }
 
+/**
+ * `compactionEnabled` is the deployment default, which an endpoint's own `summarization` switch
+ * overrides in the endpoints config. Queued compaction is offered while any endpoint keeps
+ * summarization on; the run on an endpoint that turns it off never takes a queued request.
+ */
 export function resolveCompactionCapabilities(
-  appConfig: Pick<AppConfig, 'summarization'> | undefined,
+  appConfig: Pick<AppConfig, 'summarization' | 'endpoints'> | undefined,
 ): { compactionEnabled: boolean; queuedCompactionEnabled: boolean } {
-  const compactionEnabled = appConfig?.summarization?.enabled !== false;
   return {
-    compactionEnabled,
-    queuedCompactionEnabled: compactionEnabled && supportsQueuedCompaction(),
+    compactionEnabled: appConfig?.summarization?.enabled !== false,
+    queuedCompactionEnabled: isSummarizationAvailable(appConfig) && supportsQueuedCompaction(),
   };
 }
 
@@ -133,7 +138,7 @@ export async function handleQueuedCompactionRequest(
     const result = await queueCompaction({
       user: req.user ?? {},
       target: req.body ?? {},
-      enabled: req.config?.summarization?.enabled !== false,
+      enabled: isSummarizationAvailable(req.config),
       store,
       checkAgentAccess,
     });

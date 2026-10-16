@@ -189,6 +189,11 @@ export function azureConfigSetup(config: Partial<TCustomConfig>): TAzureConfig {
     groupMap,
     modelNames,
     modelGroupMap,
-    ...azureConfiguration,
+    /**
+     * `DeepPartial<TCustomConfig>` widens record values to `| undefined` (e.g.
+     * `summarization.parameters`), so cast to the concrete endpoint type — mirrors
+     * the endpoint casts in `loadEndpoints`.
+     */
+    ...(azureConfiguration as Partial<TAzureConfig>),
   };
 }

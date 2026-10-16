@@ -988,6 +988,54 @@ describe('Error — token balance and context budget', () => {
     ).not.toBeInTheDocument();
   });
 
+  it("follows an endpoint's own compaction switch over the deployment default", () => {
+    const overflow = {
+      type: ErrorTypes.FINAL_CONTEXT_OVERFLOW,
+      projectedMessageTokens: 214500,
+      availableMessageTokens: 128000,
+    };
+    mockStartupData = { compactionEnabled: true };
+    mockEndpointsData = { openAI: { compactionEnabled: false } };
+    const { unmount } = renderError(overflow, providerMessage, { conversation: chatConversation });
+    expect(
+      screen.queryByText(catalog.com_error_context_next_steps_compact),
+    ).not.toBeInTheDocument();
+    unmount();
+
+    mockStartupData = { compactionEnabled: false };
+    mockEndpointsData = { openAI: { compactionEnabled: true } };
+    renderError(overflow, providerMessage, { conversation: chatConversation });
+    expect(screen.getByText(catalog.com_error_context_next_steps_compact)).toBeInTheDocument();
+  });
+
+  it("reads a saved agent's compaction switch from the provider it runs on", () => {
+    const agent = {
+      id: 'agent_compact',
+      name: 'Compact',
+      provider: EModelEndpoint.anthropic,
+      model: 'claude-sonnet-4-5',
+    } as Agent;
+    mockStartupData = { compactionEnabled: false };
+    mockEndpointsData = {
+      agents: { compactionEnabled: false },
+      anthropic: { compactionEnabled: true },
+    };
+    renderError(
+      {
+        type: ErrorTypes.FINAL_CONTEXT_OVERFLOW,
+        projectedMessageTokens: 214500,
+        availableMessageTokens: 128000,
+      },
+      { endpoint: EModelEndpoint.agents, model: agent.id } as TMessage,
+      {
+        conversation: { endpoint: EModelEndpoint.agents, agent_id: agent.id },
+        agents: { [agent.id]: agent },
+      },
+    );
+
+    expect(screen.getByText(catalog.com_error_context_next_steps_compact)).toBeInTheDocument();
+  });
+
   it('renders empty-message context copy and formatted budget detail', () => {
     const info =
       'Message pruning removed all messages as none fit in the context window. ' +

@@ -11,8 +11,13 @@ import {
 import type { TConversation } from 'librechat-data-provider';
 import type { TokenUsageView } from '~/hooks/Chat/useTokenUsage';
 import type { CurrencyConfig } from '~/utils';
-import useCompactConversation, { supportsCompaction } from '~/hooks/Chat/useCompactConversation';
-import { useGetLangfuseSessionLinkQuery, useGetStartupConfig } from '~/data-provider';
+import {
+  useGetEndpointsQuery,
+  useGetLangfuseSessionLinkQuery,
+  useGetStartupConfig,
+} from '~/data-provider';
+import useCompactConversation, { isCompactionEnabled } from '~/hooks/Chat/useCompactConversation';
+import { useAgentsMapContext } from '~/Providers/AgentsMapContext';
 import useTokenUsage from '~/hooks/Chat/useTokenUsage';
 import { contextBreakdownExpandedAtom } from './store';
 import { formatTokens } from '~/utils';
@@ -107,7 +112,14 @@ function TokenUsageIndicator({
   /** Owned here, not in the popover: `unmountOnHide` would otherwise lose the
    *  in-flight state the moment the pointer leaves. */
   const compaction = useCompactConversation(queuedCompactionEnabled);
-  const compactionAvailable = compactionEnabled && supportsCompaction(conversation?.endpoint);
+  const agentsMap = useAgentsMapContext();
+  const { data: endpointsConfig } = useGetEndpointsQuery();
+  const compactionAvailable = isCompactionEnabled({
+    defaultEnabled: compactionEnabled,
+    endpointsConfig,
+    endpoint: conversation?.endpoint,
+    provider: agentsMap?.[conversation?.agent_id ?? '']?.provider,
+  });
   const conversationId = conversation?.conversationId ?? '';
   const hasContext = view.usedTokens > 0;
 
@@ -191,7 +203,8 @@ const TokenUsage = memo(function TokenUsage(props: TokenUsageProps) {
       /** Same `summarization.enabled` switch that governs the automatic detour,
        *  advertised positively: a server that does not know the capability
        *  (a cached config from an older release) must not receive the request,
-       *  which it would run as an empty, billed ordinary turn. */
+       *  which it would run as an empty, billed ordinary turn. This is the
+       *  deployment default; an endpoint's own switch overrides it. */
       compactionEnabled={startupConfig.compactionEnabled === true}
       queuedCompactionEnabled={startupConfig.queuedCompactionEnabled === true}
     />

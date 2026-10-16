@@ -1,15 +1,24 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useMutation } from '@tanstack/react-query';
+import { supportsCompaction } from '@librechat/chat';
 import { atom, useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { useLocalize, useToastContext } from '@librechat/client';
-import { Constants, isCompactedLeaf, MutationKeys, dataService } from 'librechat-data-provider';
 import {
   activeGenerationCreatedAtByConvoId,
   recordCompactionAtom,
   useCompactionPhase,
   useChatActions,
 } from '@librechat/chat/react';
-import type { TMessage } from 'librechat-data-provider';
+import {
+  Constants,
+  MutationKeys,
+  dataService,
+  EModelEndpoint,
+  isCompactedLeaf,
+  getEndpointField,
+  isAgentsEndpoint,
+} from 'librechat-data-provider';
+import type { TEndpointsConfig, TMessage } from 'librechat-data-provider';
 import { useLatestMessageSelect } from '~/hooks/Messages/useLatestMessage';
 import { useChatContext } from '~/Providers/ChatContext';
 
@@ -27,7 +36,37 @@ const pickLeaf = (tail: TMessage | null): { messageId: string; compactable: bool
     compactable: tail.parentMessageId != null && !isCompactedLeaf(tail),
   };
 
-export { supportsCompaction } from '@librechat/chat';
+export { supportsCompaction };
+
+/**
+ * Whether compaction is on for a conversation, in the order the server resolves it: the
+ * endpoint the model runs on, then the `agents` endpoint for a saved agent, then the deployment
+ * default. `provider` is a saved agent's own endpoint; while it is unknown only the agents
+ * endpoint's switch and the default apply.
+ */
+export function isCompactionEnabled({
+  defaultEnabled,
+  endpointsConfig,
+  endpoint,
+  provider,
+}: {
+  defaultEnabled: boolean;
+  endpointsConfig?: TEndpointsConfig | null;
+  endpoint?: string | null;
+  provider?: string | null;
+}): boolean {
+  if (!supportsCompaction(endpoint)) {
+    return false;
+  }
+  if (!isAgentsEndpoint(endpoint)) {
+    return getEndpointField(endpointsConfig, endpoint, 'compactionEnabled') ?? defaultEnabled;
+  }
+  return (
+    getEndpointField(endpointsConfig, provider, 'compactionEnabled') ??
+    getEndpointField(endpointsConfig, EModelEndpoint.agents, 'compactionEnabled') ??
+    defaultEnabled
+  );
+}
 
 /**
  * Manual context compaction. Submits a summarize-only turn hung off the

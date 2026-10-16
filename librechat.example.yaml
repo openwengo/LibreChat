@@ -2022,6 +2022,28 @@ endpoints:
 #   compaction:
 #     threshold: 0.85 # Compact before a model call once the prompt fills this share of the context budget; false turns it off
 #     overflowRecovery: true # Treat a generic provider rejection of a near-full prompt as an overflow: compact and retry once
+#
+# Any endpoint (built-in, custom, or `agents` for saved agents) can override this block with its
+# own `summarization:`, which also governs manual compaction there. Precedence: this block, then
+# `endpoints.agents.summarization` for saved agents, then the endpoint the model runs on. Fields
+# override one by one; `trigger` is replaced whole, and `retainRecent`, `contextPruning` and
+# `compaction` merge a level down. Naming a `provider` or `model` starts a new summarizer target:
+# `provider`, `model` and `parameters` are then not inherited, so credentials in inherited
+# `parameters` never reach a different provider. Not available under `endpoints.all`.
+# Endpoint blocks are read from this file only: admin config overrides cannot set or remove them.
+# endpoints:
+#   anthropic:
+#     summarization:
+#       model: "claude-haiku-4-5" # Summarize Anthropic chats with Haiku on the same endpoint
+#   bedrock:
+#     summarization:
+#       trigger:
+#         type: "remaining_tokens"
+#         value: 20000
+#   custom:
+#     - name: "Ollama"
+#       summarization:
+#         enabled: false # No automatic or manual compaction on this endpoint
 
 # My Files trash retention, in days (default: 30, range: 1-3650).
 # An earlier staging or file retention deadline takes precedence. At the deadline

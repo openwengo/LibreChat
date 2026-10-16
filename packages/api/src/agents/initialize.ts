@@ -15,6 +15,7 @@ import {
   hasActivePiiFields,
   hasActivePiiPatterns,
   replaceSpecialVars,
+  isEphemeralAgentId,
   providerEndpointMap,
   normalizeEndpointName,
 } from 'librechat-data-provider';
@@ -23,6 +24,7 @@ import type {
   AgentToolOptions,
   TEndpointOption,
   ReasoningResponseKey,
+  SummarizationConfig,
   StatefulCodeEnvironment,
   TurnDeliveryRouting,
   ImageDetail,
@@ -164,6 +166,7 @@ import { resolveToolRoleGrants } from '~/tools/rolePermissions';
 import { createRequestAgentExecutionContext } from './runtime';
 import { resolveTurnDeliveryRouting } from './files/delivery';
 import { filterFilesByEndpointRuntimeConfig } from '~/files';
+import { resolveSummarizationConfig } from './summarization';
 import { isTemporaryTurn } from '~/conversations/retention';
 import { getCodeFileLocation } from '~/files/code/priming';
 import { isFatalAgentInitializationError } from './errors';
@@ -818,6 +821,8 @@ function resolveProviderToolConflicts({
 export type InitializedAgent = Agent & {
   /** Request-resolved Azure identity for self-summarization; never persisted on the agent. */
   azureOptions?: InitializeResultBase['azureOptions'];
+  /** Summarization resolved for this agent's endpoint; `createRun` prefers it to the global block. */
+  summarization?: SummarizationConfig;
   tools: GenericTool[];
   /** @deprecated use requestAttachments or agentContextAttachments based on sharing semantics. */
   attachments: IMongoFile[];
@@ -3239,6 +3244,12 @@ export async function initializeAgent(
     codeExecutionContext: trustedCodeExecutionContext,
     reasoningKey: customEndpointConfig?.customParams?.reasoningKey,
     includeReasoningHistory: customEndpointConfig?.customParams?.includeReasoningHistory,
+    summarization: resolveSummarizationConfig({
+      appConfig,
+      endpoint: agent.endpoint ?? undefined,
+      endpointConfig: customEndpointConfig,
+      savedAgent: !isEphemeralAgentId(agent.id),
+    }),
     skillAuthoringAvailable,
     fileAuthoringToolNames: fileAuthoringToolNames.size > 0 ? fileAuthoringToolNames : undefined,
     skillCount,
