@@ -37,6 +37,7 @@ import { executionFixture } from '~/agents/authority/execution.helper';
 import { SUBSCRIBE_TOOL_DESCRIPTIONS } from '~/agents/events/names';
 import { initializeOpenAI } from '~/endpoints/openai/initialize';
 import { getProviderConfig } from '~/endpoints/config/providers';
+import { resolveSummarizationConfig } from '../summarization';
 import { createSecretRebindingGuard } from '~/app/rebinding';
 import { getOpenAIConfig } from '~/endpoints/openai/config';
 import { createEnvReferencePolicy } from '~/app/allowlist';
@@ -4419,6 +4420,72 @@ describe('where a credential in `summarization.parameters` is sent', () => {
         const { input, requests } = await send('anthropic', variables, served);
         expect(input.summarizationEnabled).toBe(false);
         expect(requests).toEqual([]);
+      });
+    });
+
+    describe("with the endpoint's own block", () => {
+      /** An Anthropic agent whose endpoint declares `block`, resolved as `initializeAgent` does. */
+      const sendBlock = (
+        block: SummarizationConfig,
+        env: Record<string, string> = {},
+        global: { served?: SummarizationConfig; configured?: SummarizationConfig } = {},
+      ) => {
+        const served = { anthropic: { summarization: block } } as unknown as typeof endpoints;
+        const summarization = global.served ?? {};
+        return summarize({
+          env: { GOOGLE_API_KEY: 'google-value', ...env },
+          agent: {
+            ...onGateway('anthropic', 'anthropic'),
+            summarization: resolveSummarizationConfig({
+              appConfig: { summarization, endpoints: served },
+              endpoint: 'anthropic',
+              savedAgent: true,
+            }),
+          },
+          served,
+          configured: served as never,
+          summarization,
+          configuredSummarization: global.configured ?? {},
+        });
+      };
+      const baseURL = `${GATEWAY}/v1`;
+
+      it('takes its address and credential as those of librechat.yaml', async () => {
+        const block = { provider: 'openAI', model: 'm', parameters: { baseURL, streaming: false } };
+        const own = await sendBlock(block);
+        expect(own.requests.map(({ origin }) => origin)).toEqual([GATEWAY]);
+        expect(own.requests[0].headers.get('authorization')).toBe('Bearer openai-value');
+
+        const keyed = await sendBlock({
+          ...block,
+          parameters: { ...block.parameters, apiKey: '${SUMMARY_KEY}' },
+        });
+        expect(keyed.requests.map(({ origin }) => origin)).toEqual([GATEWAY]);
+        expect(keyed.requests[0].headers.get('authorization')).toBe('Bearer summary-value');
+      });
+
+      it('still refuses the address a stored document gives the default block', async () => {
+        const { input, requests } = await sendBlock({ prompt: 'Short.' }, undefined, {
+          served: { provider: 'openAI', model: 'm', parameters: { baseURL, streaming: false } },
+          configured: { provider: 'openAI', model: 'm' },
+        });
+        expect(input.summarizationEnabled).toBe(false);
+        expect(requests).toEqual([]);
+      });
+
+      it('loads the Google service account it needs', async () => {
+        const account = { type: 'service_account', project_id: 'own', client_email: 'a@b.c' };
+        const env = {
+          GOOGLE_API_KEY: '',
+          GOOGLE_LOC: 'europe-west1',
+          GOOGLE_SERVICE_KEY_FILE: JSON.stringify({ ...account, private_key: 'unused' }),
+        };
+        const { input } = await sendBlock({ provider: 'google', model: 'm' }, env);
+        expect(input.summarizationEnabled).toBe(true);
+        expect(input.summarizationConfig).toMatchObject({
+          provider: Providers.VERTEXAI,
+          parameters: { authOptions: { projectId: 'own' } },
+        });
       });
     });
 

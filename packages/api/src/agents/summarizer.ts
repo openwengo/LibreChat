@@ -6,6 +6,7 @@ import type { AppConfig } from '@librechat/data-schemas';
 import type { GoogleServiceKey } from '~/utils/key';
 import { usesVertexAI, getVertexCredentialOptions } from '~/endpoints/anthropic/vertex';
 import { getLLMConfig as getAnthropicLLMConfig } from '~/endpoints/anthropic/llm';
+import { listEndpointSummarizations } from './summarization';
 import { getGoogleConfig } from '~/endpoints/google/llm';
 import { isUserProvided } from '~/utils/common';
 import { loadServiceKey } from '~/utils/key';
@@ -61,28 +62,18 @@ function isGoogleVertex(env: Environment, parameters: SummaryParameters): boolea
   return firstSet(parameters?.apiKey, parameters?.baseUrl, GOOGLE_KEY, GOOGLE_API_KEY) == null;
 }
 
-/**
- * The Google service account a run's summaries need, loaded once, before its agents are set up.
- * `undefined` when none needs it or it does not load.
- */
-export async function loadSummaryServiceKey({
-  env,
-  agents,
-  appConfig,
-  summarization,
-}: {
-  env: Environment;
-  agents: readonly { endpoint?: string | null; subagents?: { enabled?: boolean } | null }[];
-  appConfig: AppConfig | undefined;
-  summarization: SummarizationConfig | undefined;
-}): Promise<GoogleServiceKey | undefined> {
-  const { provider, parameters, enabled } = summarization ?? {};
-  const isOwnEndpoint = agents.every(
-    (agent) => agent.endpoint === provider && agent.subagents?.enabled !== true,
-  );
-  if (!appConfig || enabled === false || isOwnEndpoint) {
-    return undefined;
-  }
+interface SummaryAgent {
+  endpoint?: string | null;
+  summarization?: SummarizationConfig;
+  subagents?: { enabled?: boolean } | null;
+}
+
+/** The provider whose summaries `config` sends with a Google service account, with that file. */
+function getServiceKeySource(
+  { provider, parameters }: SummarizationConfig,
+  env: Environment,
+  appConfig: AppConfig,
+): { provider: string; path: string } | undefined {
   const name = provider?.toLowerCase();
   let source: string | undefined;
   if (name === EModelEndpoint.anthropic && isAnthropicVertex(appConfig, parameters)) {
@@ -91,10 +82,63 @@ export async function loadSummaryServiceKey({
   } else if (name !== EModelEndpoint.google || !isGoogleVertex(env, parameters)) {
     return undefined;
   }
-  const key = await loadServiceKey(
-    source || env.GOOGLE_SERVICE_KEY_FILE || path.join(process.cwd(), 'api', 'data', 'auth.json'),
+  return {
+    provider: name,
+    path:
+      source || env.GOOGLE_SERVICE_KEY_FILE || path.join(process.cwd(), 'api', 'data', 'auth.json'),
+  };
+}
+
+/**
+ * The Google service accounts a run's summaries need, by the provider that takes them, loaded once,
+ * before its agents are set up. An agent's own `summarization` replaces the run's. A subagent is
+ * only known once it is called, so a run that has any covers every endpoint's block as well. One
+ * that no summary needs, or that does not load, is left out.
+ */
+export async function loadSummaryServiceKeys({
+  env,
+  agents,
+  appConfig,
+  summarization,
+}: {
+  env: Environment;
+  agents: readonly SummaryAgent[];
+  appConfig: AppConfig | undefined;
+  summarization: SummarizationConfig | undefined;
+}): Promise<ReadonlyMap<string, GoogleServiceKey>> {
+  const keys = new Map<string, GoogleServiceKey>();
+  if (!appConfig) {
+    return keys;
+  }
+  const targets: (SummarizationConfig | undefined)[] = [];
+  for (const agent of agents) {
+    const config = agent.summarization ?? summarization;
+    if (config?.enabled !== false && config?.provider !== agent.endpoint) {
+      targets.push(config);
+    }
+  }
+  if (agents.some((agent) => agent.subagents?.enabled === true)) {
+    targets.push(
+      summarization?.enabled === false ? undefined : summarization,
+      ...listEndpointSummarizations(appConfig.endpoints),
+    );
+  }
+  const sources = new Map<string, string>();
+  for (const target of targets) {
+    const source = target && getServiceKeySource(target, env, appConfig);
+    if (source) {
+      sources.set(source.provider, source.path);
+    }
+  }
+  await Promise.all(
+    [...sources].map(async ([provider, file]) => {
+      const key = await loadServiceKey(file);
+      if (key) {
+        keys.set(provider, key);
+      }
+    }),
   );
-  return key ?? undefined;
+  return keys;
 }
 
 function getAnthropicCredentials({

@@ -9,9 +9,12 @@ import {
   recordCompactionAtom,
   useCompactionPhase,
 } from '@librechat/chat/react';
-import type { TMessage } from 'librechat-data-provider';
+import type { TEndpointsConfig, TMessage } from 'librechat-data-provider';
 import type { ChatContract } from '../contract';
-import useCompactConversation, { compactingConversationAtom } from '../useCompactConversation';
+import useCompactConversation, {
+  isCompactionEnabled,
+  compactingConversationAtom,
+} from '../useCompactConversation';
 
 const mockAsk = jest.fn();
 /** The message cache hands back one array until it is written, as React Query does. */
@@ -245,5 +248,50 @@ describe('useCompactConversation', () => {
     mockContext.isSubmitting = true;
     hook.rerender();
     expect(hook.result.current.isCompacting).toBe(false);
+  });
+});
+
+describe('isCompactionEnabled', () => {
+  const endpointsConfig = {
+    anthropic: { order: 0, compactionEnabled: false },
+    bedrock: { order: 1, compactionEnabled: true },
+    google: { order: 2 },
+    agents: { order: 3, compactionEnabled: false },
+  } as TEndpointsConfig;
+
+  it('falls back to the deployment default where an endpoint sets no switch', () => {
+    expect(isCompactionEnabled({ defaultEnabled: true, endpointsConfig, endpoint: 'google' })).toBe(
+      true,
+    );
+    expect(
+      isCompactionEnabled({ defaultEnabled: false, endpointsConfig, endpoint: 'google' }),
+    ).toBe(false);
+    expect(isCompactionEnabled({ defaultEnabled: true, endpoint: 'google' })).toBe(true);
+  });
+
+  it("lets a directly chosen model's endpoint override the default either way", () => {
+    expect(
+      isCompactionEnabled({ defaultEnabled: true, endpointsConfig, endpoint: 'anthropic' }),
+    ).toBe(false);
+    expect(
+      isCompactionEnabled({ defaultEnabled: false, endpointsConfig, endpoint: 'bedrock' }),
+    ).toBe(true);
+  });
+
+  it("reads a saved agent's provider before the agents endpoint", () => {
+    const agent = { defaultEnabled: true, endpointsConfig, endpoint: 'agents' };
+    expect(isCompactionEnabled({ ...agent, provider: 'bedrock' })).toBe(true);
+    expect(isCompactionEnabled({ ...agent, provider: 'google' })).toBe(false);
+    expect(isCompactionEnabled({ ...agent, provider: undefined })).toBe(false);
+  });
+
+  it('never offers compaction on an Assistants thread', () => {
+    expect(
+      isCompactionEnabled({
+        defaultEnabled: true,
+        endpointsConfig: { assistants: { order: 0, compactionEnabled: true } },
+        endpoint: 'assistants',
+      }),
+    ).toBe(false);
   });
 });

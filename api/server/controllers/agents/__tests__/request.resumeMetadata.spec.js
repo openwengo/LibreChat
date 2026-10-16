@@ -295,6 +295,7 @@ jest.mock('@librechat/api', () => ({
     jest.requireActual('@librechat/api').requestProjectReader(...args),
   toEphemeralRun: (...args) => jest.requireActual('@librechat/api').toEphemeralRun(...args),
   completedOutcome: (...args) => jest.requireActual('@librechat/api').completedOutcome(...args),
+  isSummarizationAvailable: jest.requireActual('@librechat/api').isSummarizationAvailable,
   getTrustedNewConversationId: (...args) =>
     jest.requireActual('@librechat/api').getTrustedNewConversationId(...args),
   buildGenerationStartedResponse: (...args) =>

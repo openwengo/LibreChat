@@ -230,6 +230,38 @@ describe('loadFiltersConfig', () => {
   });
 });
 
+describe('AppService endpoint summarization', () => {
+  it('keeps each endpoint block through the endpoint loaders', async () => {
+    const summarization = { enabled: false, parameters: { temperature: 0 } };
+    const config = {
+      endpoints: {
+        [EModelEndpoint.agents]: { summarization },
+        [EModelEndpoint.anthropic]: { summarization },
+        [EModelEndpoint.bedrock]: { summarization },
+        [EModelEndpoint.azureOpenAI]: {
+          summarization,
+          groups: [
+            {
+              group: 'azure-summarization-test',
+              apiKey: 'test-key',
+              instanceName: 'azure-summarization-test',
+              version: '2024-02-15-preview',
+              models: { 'gpt-4o-mini': { deploymentName: 'gpt-4o-mini' } },
+            },
+          ],
+        },
+      },
+    } as DeepPartial<TCustomConfig>;
+
+    const result = await AppService({ config });
+
+    expect(result.endpoints?.[EModelEndpoint.agents]?.summarization).toEqual(summarization);
+    expect(result.endpoints?.[EModelEndpoint.anthropic]?.summarization).toEqual(summarization);
+    expect(result.endpoints?.[EModelEndpoint.bedrock]?.summarization).toEqual(summarization);
+    expect(result.endpoints?.[EModelEndpoint.azureOpenAI]?.summarization).toEqual(summarization);
+  });
+});
+
 describe('AppService skill deletion config', () => {
   it('exposes default Skill deletion worker settings when the block is omitted', async () => {
     const result = await AppService({ config: {} });

@@ -106,6 +106,7 @@ import { buildResponseInputChain } from '../responses/persistence';
 import { stripActivityLabelParts } from '../activityLabels/wiring';
 import { collectModelBoundAgentFiles } from '../hitl/inspection';
 import { reportLocatorTraversalFailure } from '~/app/metrics';
+import { isSummarizationAvailable } from '../summarization';
 import { createRemoteRunFailure } from '../failures/remote';
 import { createMCPRuntimeRequestBody } from '~/mcp/request';
 import { incompleteResponse } from '../responses/segments';
@@ -938,7 +939,7 @@ export async function runRemoteResponse(
            *  so a caller can tell an answered call from one handed back to it. */
           on_tool_execute: clientTools.wrapToolExecute(toolHandler, onDeferral),
           on_agent_log: deps.agentLogHandler,
-          ...(appConfig?.summarization?.enabled !== false ? output.summarization(isStreaming) : {}),
+          ...(isSummarizationAvailable(appConfig) ? output.summarization(isStreaming) : {}),
         });
         const { run, execute, ...answer } = await helpers.createRemoteRun(
           {

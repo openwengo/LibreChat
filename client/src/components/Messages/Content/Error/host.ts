@@ -11,6 +11,7 @@ import type { ErrorEnvironment, ErrorSource } from '@librechat/chat';
 import type { AgentBuilderAccess } from '@librechat/chat/react';
 import { useGetEndpointsQuery, useGetStartupConfig } from '~/data-provider';
 import { useTranscriptAgentsMap } from '~/hooks/Agents/useTranscriptAgent';
+import { isCompactionEnabled } from '~/hooks/Chat/useCompactConversation';
 import { useAgentsMapContext } from '~/Providers/AgentsMapContext';
 import { ChatContext } from '~/Providers/ChatContext';
 import { AuthContext } from '~/hooks/AuthContext';
@@ -18,7 +19,8 @@ import { useHasAccess } from '~/hooks';
 
 /**
  * What this app knows about a failure beyond its row: the conversation, the transcript's agents,
- * the endpoint configuration, and whether compaction and model parameters are offered.
+ * the endpoint configuration, and whether compaction and model parameters are offered. The endpoint
+ * switch compaction obeys is that of the conversation's own agent, which is what a compaction runs on.
  *
  * Error content renders in the chat, in search results and in shared links. Only the chat surface
  * mounts `ChatContext`, and a shared link is read by a viewer whose query client is not
@@ -35,8 +37,13 @@ export function useAppErrorEnvironment(source?: ErrorSource): ErrorEnvironment {
   const agentsMap = useTranscriptAgentsMap(resolveErrorIdentity(source, conversation).agentKey);
   const compactionEnabled =
     inChat &&
-    startupConfig?.compactionEnabled === true &&
-    startupConfig.interface?.contextUsage !== false;
+    startupConfig?.interface?.contextUsage !== false &&
+    isCompactionEnabled({
+      defaultEnabled: startupConfig?.compactionEnabled === true,
+      endpointsConfig,
+      endpoint: conversation?.endpoint,
+      provider: savedAgents?.[conversation?.agent_id ?? '']?.provider,
+    });
   const endpoint = conversation?.endpoint ?? '';
   /** The same gate as the Parameters side panel; an enforced spec refuses what its preset sets. */
   const parametersEnabled =

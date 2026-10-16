@@ -13,6 +13,7 @@ jest.mock('~/data-provider', () => ({
   useGetStartupConfig: () => ({ data: mockStartupConfig() }),
   useGetUserBalance: () => mockBalanceQuery(),
   useGetLangfuseSessionLinkQuery: () => ({ data: undefined }),
+  useGetEndpointsQuery: () => ({ data: undefined }),
 }));
 jest.mock('~/hooks/Chat/useTokenUsage', () => ({
   __esModule: true,
@@ -22,6 +23,7 @@ jest.mock('~/hooks/Chat/useCompactConversation', () => ({
   __esModule: true,
   default: () => ({ compact: jest.fn(), canCompact: false, isCompacting: false }),
   supportsCompaction: () => false,
+  isCompactionEnabled: () => false,
 }));
 jest.mock('@librechat/chat/components', () => ({
   ...jest.requireActual('@librechat/chat/components'),

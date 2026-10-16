@@ -884,6 +884,11 @@ export type TConfig = {
   codeApiTooLargeCacheTtlMs?: number;
   /** Maximum entries kept in the in-memory Code API HTTP 413 rejection cache. */
   codeApiTooLargeCacheMaxEntries?: number;
+  /**
+   * This endpoint's own `summarization.enabled`. Absent when the endpoint inherits the
+   * deployment default, `TStartupConfig.compactionEnabled`.
+   */
+  compactionEnabled?: boolean;
   customParams?: {
     defaultParamsEndpoint?: string;
     reasoningFormat?: ReasoningParameterFormat;

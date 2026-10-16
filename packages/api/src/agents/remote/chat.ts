@@ -65,6 +65,7 @@ import { reportLocatorTraversalFailure } from '~/app/metrics';
 import { resolveChatConversationId } from '../openai/output';
 import { showSentReasoning } from '../openai/sentReasoning';
 import { createRemoteRunFailure } from '../failures/remote';
+import { isSummarizationAvailable } from '../summarization';
 import { createMCPRuntimeRequestBody } from '~/mcp/request';
 import { waitForAgentExecutionWrites } from './lifecycle';
 import { shouldReplayReasoningContent } from '../run';
@@ -629,7 +630,7 @@ export async function runRemoteChat(
         on_agent_log: deps.agentLogHandler,
         on_custom_event: createHandler(),
         on_tool_execute: helpers.createToolExecuteHandler(toolExecuteOptions),
-        ...(appConfig?.summarization?.enabled !== false ? output.summarization(isStreaming) : {}),
+        ...(isSummarizationAvailable(appConfig) ? output.summarization(isStreaming) : {}),
       };
 
       const turnSkills = await services.primeSkills({

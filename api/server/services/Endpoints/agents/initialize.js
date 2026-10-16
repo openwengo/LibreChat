@@ -31,6 +31,7 @@ const {
   runUnderGrant,
   getMCPRequestContext,
   markHeadlessElicitations,
+  isSummarizationAvailable,
 } = require('@librechat/api');
 const { CacheKeys, EModelEndpoint, isEphemeralAgentId } = require('librechat-data-provider');
 const {
@@ -369,8 +370,7 @@ const initializeClientWithProvider = async ({
     },
   );
 
-  const summarizationOptions =
-    appConfig?.summarization?.enabled === false ? { enabled: false } : { enabled: true };
+  const summarizationOptions = { enabled: isSummarizationAvailable(appConfig) };
 
   /**
    * Per-request map of per-subagent `createContentAggregator` instances

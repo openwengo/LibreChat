@@ -21,6 +21,7 @@ import {
   MAX_SUBAGENT_DEPTH,
   MAX_SUBAGENT_RUN_CONFIGS,
   extractEnvVariable,
+  isEphemeralAgentId,
   providerEndpointMap,
   normalizeEndpointName,
   mapModelToAzureConfig,
@@ -246,7 +247,7 @@ import {
 import { applyCustomHandoffPromptKeyCompatibility } from '~/agents/handoffPromptKeyCompatibility';
 import { buildPromptCacheKey, PROMPT_CACHE_MARKER_FIELDS } from '~/endpoints/openai/promptCache';
 import { getAzureModelConfig, getOpenAIEndpointParameters } from '~/endpoints/openai/parameters';
-import { getSummaryKey, loadSummaryServiceKey, resolveSummaryCredentials } from './summarizer';
+import { getSummaryKey, loadSummaryServiceKeys, resolveSummaryCredentials } from './summarizer';
 import { isSessionReadTool, SEND_MESSAGE, sessionSendApprovalAsks } from './sessions/contract';
 import { stripIntentFromToolRegistry, stripIntentFromToolDefinitions } from '~/agents/intent';
 import { getProviderConfig, resolveToolNameMaxLength } from '~/endpoints/config/providers';
@@ -273,6 +274,7 @@ import { shareDeferredDefinitions } from '~/agents/deferral';
 import { buildToolApprovalHooks } from '~/agents/hitl/hooks';
 import { getAgentCheckpointer } from '~/agents/checkpointer';
 import { getReasoningReplayTarget } from './reasoningReplay';
+import { withEndpointSummarization } from './summarization';
 import { usesVertexAI } from '~/endpoints/anthropic/vertex';
 import { getPluginHookSource } from '~/agents/hooks/source';
 import { getOpenAIConfig } from '~/endpoints/openai/config';
@@ -4437,11 +4439,11 @@ export async function createRun({
     },
   };
   /** Read here, since the agent inputs below are built synchronously. */
-  const summaryServiceKey = await loadSummaryServiceKey({
+  const summaryServiceKeys = await loadSummaryServiceKeys({
     env: process.env,
-    agents,
+    agents: sessionSpend ? [] : agents,
     appConfig,
-    summarization: sessionSpend ? undefined : summarizationConfig,
+    summarization: summarizationConfig,
   });
   const buildAgentInput: BuildAgentInput = (agent, opts = {}) => {
     if (opts.a2a != null) {
@@ -4500,15 +4502,21 @@ export async function createRun({
     });
 
     const modelParameters = normalizeAgentModelParameters(agent.model_parameters);
+    const agentSummarization = agent.summarization ?? summarizationConfig;
     const shapedSummarization = shapeSummarizationConfig(
-      sessionSpend ? { enabled: false } : (agent.summarization ?? summarizationConfig),
+      sessionSpend ? { enabled: false } : agentSummarization,
       provider as string,
       selfModel,
-      appConfig,
+      agent.summarization == null
+        ? appConfig
+        : withEndpointSummarization(appConfig, {
+            endpoint: agent.endpoint ?? undefined,
+            savedAgent: !isEphemeralAgentId(agent.id),
+          }),
       agent.endpoint ?? undefined,
       { user, tenantId, requestBody, agent: safePrimaryAgent },
       agent,
-      summaryServiceKey,
+      summaryServiceKeys.get(agentSummarization?.provider?.toLowerCase() ?? ''),
     );
     const budget =
       shapedSummarization.config.reserveRatio != null
@@ -4516,9 +4524,7 @@ export async function createRun({
         : agent.maxContextTokens;
     /** Recognizes a generic rejection of a near-full context on this agent's model and summarizer. */
     const overflowSignal =
-      !sessionSpend &&
-      resolveCompactionPolicy((agent.summarization ?? summarizationConfig)?.compaction)
-        .overflowRecovery
+      !sessionSpend && resolveCompactionPolicy(agentSummarization?.compaction).overflowRecovery
         ? createOverflowSignal({
             budget,
             tokenCounter,

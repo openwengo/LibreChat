@@ -41,6 +41,15 @@ describe('resolveCompactionCapabilities', () => {
     });
   });
 
+  it('offers queued compaction while an endpoint keeps summarization on', () => {
+    expect(
+      resolveCompactionCapabilities({
+        summarization: { enabled: false },
+        endpoints: { anthropic: { summarization: { enabled: true } } },
+      }),
+    ).toEqual({ compactionEnabled: false, queuedCompactionEnabled: true });
+  });
+
   it('keeps standalone compaction available without SDK queue support', () => {
     const sdk: { supportsQueuedCompaction?: boolean } = Run;
     jest.replaceProperty(sdk, 'supportsQueuedCompaction', undefined);
