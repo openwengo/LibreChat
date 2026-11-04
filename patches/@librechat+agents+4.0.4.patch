@@ -1,0 +1,42 @@
+diff --git a/node_modules/@librechat/agents/dist/cjs/utils/toolContent.cjs b/node_modules/@librechat/agents/dist/cjs/utils/toolContent.cjs
+index 4c4112b..2a94eda 100644
+--- a/node_modules/@librechat/agents/dist/cjs/utils/toolContent.cjs
++++ b/node_modules/@librechat/agents/dist/cjs/utils/toolContent.cjs
+@@ -69,8 +69,16 @@ function hasExceededStructuredWork(state) {
+ function conservativeStructuredLength(limit) {
+ 	return limit >= Number.MAX_SAFE_INTEGER ? Number.MAX_SAFE_INTEGER : limit + 1;
+ }
++/** A base64 data URL needs no JSON escaping, so its length is known without spending character
++ *  work. Walking it char by char drained the shared 1M budget, so any image over ~500k chars
++ *  measured as oversized and was omitted whatever maxToolResultChars allowed. */
++const BASE64_DATA_URL = /^data:[a-z0-9.+-]+\/[a-z0-9.+-]+(?:;[a-z0-9=._-]+)*;base64,[a-z0-9+/]*={0,2}$/i;
+ function jsonStringLength(value, limit, work) {
+ 	let length = 2;
++	if (value.length > 64 && value.startsWith("data:") && BASE64_DATA_URL.test(value)) {
++		const dataUrlLength = value.length + 2;
++		return dataUrlLength > limit ? conservativeStructuredLength(limit) : dataUrlLength;
++	}
+ 	for (let i = 0; i < value.length; i++) {
+ 		if (!consumeStructuredCharacterWork(work)) return conservativeStructuredLength(limit);
+ 		const code = value.charCodeAt(i);
+diff --git a/node_modules/@librechat/agents/dist/esm/utils/toolContent.mjs b/node_modules/@librechat/agents/dist/esm/utils/toolContent.mjs
+index 5a1a4aa..e12bc23 100644
+--- a/node_modules/@librechat/agents/dist/esm/utils/toolContent.mjs
++++ b/node_modules/@librechat/agents/dist/esm/utils/toolContent.mjs
+@@ -69,8 +69,16 @@ function hasExceededStructuredWork(state) {
+ function conservativeStructuredLength(limit) {
+ 	return limit >= Number.MAX_SAFE_INTEGER ? Number.MAX_SAFE_INTEGER : limit + 1;
+ }
++/** A base64 data URL needs no JSON escaping, so its length is known without spending character
++ *  work. Walking it char by char drained the shared 1M budget, so any image over ~500k chars
++ *  measured as oversized and was omitted whatever maxToolResultChars allowed. */
++const BASE64_DATA_URL = /^data:[a-z0-9.+-]+\/[a-z0-9.+-]+(?:;[a-z0-9=._-]+)*;base64,[a-z0-9+/]*={0,2}$/i;
+ function jsonStringLength(value, limit, work) {
+ 	let length = 2;
++	if (value.length > 64 && value.startsWith("data:") && BASE64_DATA_URL.test(value)) {
++		const dataUrlLength = value.length + 2;
++		return dataUrlLength > limit ? conservativeStructuredLength(limit) : dataUrlLength;
++	}
+ 	for (let i = 0; i < value.length; i++) {
+ 		if (!consumeStructuredCharacterWork(work)) return conservativeStructuredLength(limit);
+ 		const code = value.charCodeAt(i);
