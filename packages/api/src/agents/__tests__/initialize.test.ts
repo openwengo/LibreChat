@@ -1414,6 +1414,73 @@ describe('initializeAgent — custom provider token lookup', () => {
     // assertion above catches the actual provider-resolution regression.
     expect(result.maxContextTokens).toBe(Math.round((65536 - 4096) * 0.95));
   });
+
+  describe('the endpoint paramDefinitions maxContextTokens default', () => {
+    /** The token map matches this by its `claude` prefix: a 100k window the endpoint overrides. */
+    const PROTOTYPE_MODEL = 'claude-code-librechat';
+    const declaring = (value: number): Partial<TEndpoint> => ({
+      customParams: {
+        defaultParamsEndpoint: EModelEndpoint.openAI,
+        paramDefinitions: [{ key: 'maxContextTokens', default: value }],
+      },
+    });
+    const initialize = ({ agent, req, res, loadTools, db }: ReturnType<typeof createMocks>) =>
+      initializeAgent(
+        {
+          req,
+          res,
+          agent,
+          loadTools,
+          endpointOption: { endpoint: EModelEndpoint.agents },
+          allowedProviders: new Set([CUSTOM_PROVIDER]),
+          isInitialAgent: true,
+        },
+        db,
+      );
+
+    it('budgets an agent that sets no window with the endpoint default', async () => {
+      const result = await initialize(
+        createMocks({
+          provider: CUSTOM_PROVIDER,
+          overrideProvider: Providers.OPENAI,
+          model: PROTOTYPE_MODEL,
+          useRealTokenLookup: true,
+          customEndpointConfig: declaring(1000000),
+        }),
+      );
+
+      expect(result.maxContextTokens).toBe(1000000);
+    });
+
+    it("keeps the agent's own window over the endpoint default", async () => {
+      const result = await initialize(
+        createMocks({
+          provider: CUSTOM_PROVIDER,
+          overrideProvider: Providers.OPENAI,
+          model: PROTOTYPE_MODEL,
+          maxContextTokens: 50000,
+          useRealTokenLookup: true,
+          customEndpointConfig: declaring(1000000),
+        }),
+      );
+
+      expect(result.maxContextTokens).toBe(50000);
+    });
+
+    it('falls back to the 32k default for an unknown model without one', async () => {
+      const result = await initialize(
+        createMocks({
+          provider: CUSTOM_PROVIDER,
+          overrideProvider: Providers.OPENAI,
+          model: 'analyze-debug',
+          useRealTokenLookup: true,
+          customEndpointConfig: {},
+        }),
+      );
+
+      expect(result.maxContextTokens).toBe(Math.round((DEFAULT_MAX_CONTEXT_TOKENS - 4096) * 0.95));
+    });
+  });
 });
 
 describe('initializeAgent — provider web_search precedence', () => {

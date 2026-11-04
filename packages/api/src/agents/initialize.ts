@@ -131,6 +131,7 @@ import { ContentFilterError } from '../middleware/contentFilter';
 import { resolveToolRoleGrants } from '~/tools/rolePermissions';
 import { createRequestAgentExecutionContext } from './runtime';
 import { resolveTurnDeliveryRouting } from './files/delivery';
+import { extractDefaultParams } from '~/endpoints/openai/llm';
 import { filterFilesByEndpointRuntimeConfig } from '~/files';
 import { resolveSummarizationConfig } from './summarization';
 import { isFatalAgentInitializationError } from './errors';
@@ -1524,6 +1525,17 @@ export async function initializeAgent(
     agent.provider = overrideProvider;
   }
 
+  /** A custom endpoint's `paramDefinitions` default is the window its chats start with. Agents
+   *  carry only the parameters saved in the builder, so without this an agent on an endpoint
+   *  serving unknown model names falls through to the 32k fallback and drops what does not fit,
+   *  such as a generated image moved after its tool result. */
+  const endpointMaxContextTokens = extractDefaultParams(
+    customEndpointConfig?.customParams?.paramDefinitions,
+  )?.maxContextTokens;
+  const configuredMaxContextTokens =
+    maxContextTokens ??
+    (typeof endpointMaxContextTokens === 'number' ? endpointMaxContextTokens : undefined);
+
   const finalModelOptions = {
     ...modelOptions,
     model: agent.model,
@@ -1563,7 +1575,7 @@ export async function initializeAgent(
     0,
   );
   const agentMaxContextTokens = optionalChainWithEmptyCheck(
-    maxContextTokens,
+    configuredMaxContextTokens,
     getModelMaxTokens(
       tokensModel ?? '',
       providerEndpointMap[overrideProvider as keyof typeof providerEndpointMap],
@@ -2814,8 +2826,8 @@ export async function initializeAgent(
     provisionWarnings:
       provisionWarnings != null && provisionWarnings.length > 0 ? provisionWarnings : undefined,
     maxContextTokens:
-      maxContextTokens != null && maxContextTokens > 0
-        ? maxContextTokens
+      configuredMaxContextTokens != null && configuredMaxContextTokens > 0
+        ? configuredMaxContextTokens
         : Math.max(1024, Math.round(baseContextTokens * (1 - DEFAULT_RESERVE_RATIO))),
     primedCodeFiles,
     endpointTokenConfig: options.endpointTokenConfig,

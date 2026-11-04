@@ -1,7 +1,12 @@
 import { useMemo } from 'react';
 import { isAgentsEndpoint, resolveModelCatalogKey } from 'librechat-data-provider';
 import type { TConversation, TModelTokenomics } from 'librechat-data-provider';
-import { useGetStartupConfig, useTokenConfigQuery, useGetAgentByIdQuery } from '~/data-provider';
+import {
+  useTokenConfigQuery,
+  useGetStartupConfig,
+  useGetAgentByIdQuery,
+  useGetEndpointsQuery,
+} from '~/data-provider';
 import { getModelSpec } from '~/utils';
 
 export interface TokenLimits {
@@ -20,11 +25,12 @@ function toNumber(value: unknown): number | undefined {
 /**
  * Mirrors the backend resolution chain (packages/api agents/initialize.ts):
  * explicit conversation setting → agent params → model spec preset →
- * server-resolved token config lookup.
+ * the endpoint's `paramDefinitions` default → server-resolved token config lookup.
  */
 export default function useTokenLimits(conversation: TConversation | null): TokenLimits {
   const { data: startupConfig } = useGetStartupConfig();
   const { data: tokenConfig } = useTokenConfigQuery();
+  const { data: endpointsConfig } = useGetEndpointsQuery();
 
   const endpoint = conversation?.endpoint ?? '';
   const agentId = isAgentsEndpoint(endpoint) ? conversation?.agent_id : null;
@@ -46,6 +52,9 @@ export default function useTokenLimits(conversation: TConversation | null): Toke
       lookupEndpoint = specPreset.endpoint ?? lookupEndpoint;
       lookupModel = lookupModel || (specPreset.model ?? '');
     }
+    const endpointDefault = endpointsConfig?.[lookupEndpoint]?.customParams?.paramDefinitions?.find(
+      (param) => param.key === 'maxContextTokens',
+    )?.default;
     lookupEndpoint = resolveModelCatalogKey(lookupEndpoint, tokenConfig);
 
     const rates = tokenConfig?.[lookupEndpoint]?.[lookupModel];
@@ -53,8 +62,18 @@ export default function useTokenLimits(conversation: TConversation | null): Toke
       toNumber(maxContextSetting) ??
       toNumber(agent?.model_parameters?.maxContextTokens) ??
       toNumber(specPreset?.maxContextTokens) ??
+      toNumber(endpointDefault) ??
       rates?.context;
 
     return { maxContextTokens, rates, endpoint: lookupEndpoint, model: lookupModel };
-  }, [endpoint, model, spec, maxContextSetting, agent, startupConfig, tokenConfig]);
+  }, [
+    endpoint,
+    model,
+    spec,
+    maxContextSetting,
+    agent,
+    startupConfig,
+    tokenConfig,
+    endpointsConfig,
+  ]);
 }
