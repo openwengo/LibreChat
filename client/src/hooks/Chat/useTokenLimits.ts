@@ -20,7 +20,7 @@ function toNumber(value: unknown): number | undefined {
 /**
  * Mirrors the backend resolution chain (packages/api agents/initialize.ts):
  * explicit conversation setting → agent params → model spec preset →
- * server-resolved token config lookup.
+ * the endpoint's `paramDefinitions` default → server-resolved token config lookup.
  */
 export default function useTokenLimits(conversation: TConversation | null): TokenLimits {
   const { modelSpecs } = useChatSettings().config;
@@ -41,6 +41,10 @@ export default function useTokenLimits(conversation: TConversation | null): Toke
       provider = specPreset.endpoint ?? provider;
       model = model || (specPreset.model ?? '');
     }
+    /** A custom endpoint's declared default window, which agents carry no copy of. */
+    const endpointDefault = endpointsConfig?.[provider]?.customParams?.paramDefinitions?.find(
+      (param) => param.key === 'maxContextTokens',
+    )?.default;
     return {
       endpoint:
         provider === Providers.VERTEXAI
@@ -50,7 +54,8 @@ export default function useTokenLimits(conversation: TConversation | null): Toke
       maxContextTokens:
         toNumber(conversation?.maxContextTokens) ??
         toNumber(agent?.model_parameters?.maxContextTokens) ??
-        toNumber(specPreset?.maxContextTokens),
+        toNumber(specPreset?.maxContextTokens) ??
+        toNumber(endpointDefault),
     };
   }, [
     agent,
