@@ -165,6 +165,7 @@ import { ContentFilterError } from '../middleware/contentFilter';
 import { resolveToolRoleGrants } from '~/tools/rolePermissions';
 import { createRequestAgentExecutionContext } from './runtime';
 import { resolveTurnDeliveryRouting } from './files/delivery';
+import { extractDefaultParams } from '~/endpoints/openai/llm';
 import { filterFilesByEndpointRuntimeConfig } from '~/files';
 import { resolveSummarizationConfig } from './summarization';
 import { isTemporaryTurn } from '~/conversations/retention';
@@ -1678,9 +1679,24 @@ export async function initializeAgent(
     ...getAgentInferencePolicy(provider, appConfig, customEndpointConfig),
     model: agent.model ?? '',
   });
-  const { resendFiles, maxContextTokens, imageDetail, modelOptions } = extractLibreChatParams(
-    inference.parameters,
-  );
+  const {
+    resendFiles,
+    maxContextTokens: savedMaxContextTokens,
+    imageDetail,
+    modelOptions,
+  } = extractLibreChatParams(inference.parameters);
+  /** A custom endpoint's `paramDefinitions` default is the window its chats start with. Agents
+   *  carry only the parameters saved in the builder, so without this an agent on an endpoint
+   *  serving unknown model names falls through to the default window and drops what does not
+   *  fit, such as a generated image moved after its tool result. An explicit agent or
+   *  conversation value still wins, and either counts as the configured limit below. */
+  const endpointMaxContextTokens = extractDefaultParams(
+    customEndpointConfig?.customParams?.paramDefinitions,
+  )?.maxContextTokens;
+  const maxContextTokens =
+    savedMaxContextTokens ??
+    (typeof endpointMaxContextTokens === 'number' ? endpointMaxContextTokens : undefined);
+
   const finalModelOptions = pinAgentModel(modelOptions, agent.model);
 
   const options: InitializeResultBase = await getOptions({
