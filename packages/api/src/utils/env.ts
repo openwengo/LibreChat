@@ -157,10 +157,12 @@ export function createSafeUser(
 export const ALLOWED_BODY_FIELDS = ['conversationId', 'parentMessageId', 'messageId'] as const;
 
 /**
- * List of allowed agent fields that can be used in header placeholders. Kept to
- * identifiers the agent owns rather than user-authored content.
+ * List of allowed agent fields that can be used in header placeholders: the id the
+ * agent owns, and its display name (Wengo fork) so a gateway can label the traffic
+ * of an agent. The name is user-authored, so it never resolves raw unless it is
+ * inert — see `encodeAgentName`.
  */
-const ALLOWED_AGENT_FIELDS = ['id'] as const;
+const ALLOWED_AGENT_FIELDS = ['id', 'name'] as const;
 
 type AllowedAgentField = (typeof ALLOWED_AGENT_FIELDS)[number];
 type SafeAgent = Pick<Agent, AllowedAgentField>;
@@ -250,8 +252,28 @@ export function needsOpenIDAccessToken(headers?: Record<string, string>): boolea
  */
 export function stripUnresolvedPlaceholders(value: string, preserveAgentId = false): string {
   return value.replace(RESOLVABLE_PLACEHOLDER_PATTERN, (placeholder) =>
-    preserveAgentId && placeholder === '{{LIBRECHAT_AGENT_ID}}' ? placeholder : '',
+    preserveAgentId && placeholder.startsWith('{{LIBRECHAT_AGENT_') ? placeholder : '',
   );
+}
+
+/**
+ * Header-safe, inert form of an agent's display name. The name is user-authored and
+ * agent placeholders resolve before the user, custom-variable, OpenID, body and tenant
+ * ones (and Google resolves in two passes), so a raw name such as
+ * `{{LIBRECHAT_OPENID_ACCESS_TOKEN}}` or `${OPENAI_API_KEY}` would be expanded by a
+ * later pass. A name made only of printable ASCII without `{`, `}` or `$` (and not
+ * itself starting with `b64:`) passes through; any other name — control characters,
+ * non-ASCII, template syntax — is sent as `b64:` + Base64(UTF-8), the scheme of
+ * `encodeHeaderValue`, which no later pass can match.
+ */
+export function encodeAgentName(name: string): string {
+  if (!name) {
+    return '';
+  }
+  if (/^[\x20-\x7E]*$/.test(name) && !/[{}$]/.test(name) && !name.startsWith('b64:')) {
+    return name;
+  }
+  return `b64:${Buffer.from(name, 'utf8').toString('base64')}`;
 }
 
 /**
@@ -341,7 +363,8 @@ function processBodyPlaceholders(value: string, body: RequestBody): string {
 /**
  * Replaces agent field placeholders within a string.
  * Recognized placeholders: `{{LIBRECHAT_AGENT_<FIELD>}}` where `<FIELD>` ∈ ALLOWED_AGENT_FIELDS.
- * Only persisted agents resolve; missing or ephemeral identities become an empty value.
+ * Only persisted agents resolve; missing or ephemeral identities make every agent
+ * placeholder an empty value. The name resolves in its inert form (`encodeAgentName`).
  *
  * @param value - The string value to process
  * @param agent - The agent serving the request
@@ -349,7 +372,10 @@ function processBodyPlaceholders(value: string, body: RequestBody): string {
  */
 export function processAgentPlaceholders(value: string, agent: Partial<Agent>): string {
   if (!agent.id || isEphemeralAgentId(agent.id) || !/^agent_[A-Za-z0-9_-]+$/.test(agent.id)) {
-    return value.replaceAll('{{LIBRECHAT_AGENT_ID}}', '');
+    for (const field of ALLOWED_AGENT_FIELDS) {
+      value = value.replaceAll(`{{LIBRECHAT_AGENT_${field.toUpperCase()}}}`, '');
+    }
+    return value;
   }
 
   for (const field of ALLOWED_AGENT_FIELDS) {
@@ -359,7 +385,11 @@ export function processAgentPlaceholders(value: string, agent: Partial<Agent>): 
     }
 
     const fieldValue = agent[field];
-    const replacementValue = fieldValue == null ? '' : stripAgentIdSuffix(fieldValue);
+    let replacementValue = '';
+    if (typeof fieldValue === 'string' && fieldValue) {
+      replacementValue =
+        field === 'id' ? stripAgentIdSuffix(fieldValue) : encodeAgentName(fieldValue);
+    }
     value = value.replace(new RegExp(placeholder, 'g'), () => replacementValue);
   }
 
@@ -673,7 +703,10 @@ export function resolveHeaders(options?: {
   agent?: Partial<Agent>;
   customUserVars?: Record<string, string>;
   stripUnresolved?: boolean;
-  /** Google initialization resolves credentials before the agent identity is available. */
+  /**
+   * Google initialization resolves credentials before the agent identity is available:
+   * keeps every `{{LIBRECHAT_AGENT_*}}` placeholder (id and name) for the later pass.
+   */
   preserveAgentId?: boolean;
 }): Record<string, string> {
   const { headers, user, body, agent, customUserVars, stripUnresolved = false } = options ?? {};

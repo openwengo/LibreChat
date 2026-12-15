@@ -159,3 +159,48 @@ describe('createRun agent-id header resolution', () => {
     expect(rootInput.clientOptions?.configuration?.defaultHeaders).toEqual({ 'X-Static': 'value' });
   });
 });
+
+/** Wengo fork: `{{LIBRECHAT_AGENT_NAME}}` — the root agent's name, like its id. */
+describe('createRun agent-name header resolution', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  const NAME_HEADER = 'X-Agent-Name';
+  const withNameHeader = (overrides?: Record<string, unknown>) =>
+    makeAgent({
+      model_parameters: {
+        model: 'gpt-4o',
+        configuration: { defaultHeaders: { [NAME_HEADER]: '{{LIBRECHAT_AGENT_NAME}}' } },
+      },
+      ...overrides,
+    });
+  const nameOf = (input: CapturedInput | undefined) =>
+    input?.clientOptions?.configuration?.defaultHeaders?.[NAME_HEADER];
+
+  it("resolves the root agent's name, for a subagent step too", async () => {
+    const child = withNameHeader({ id: 'agent_child', name: 'Child' });
+    const root = withNameHeader({
+      name: 'Triage',
+      subagents: { enabled: true, allowSelf: false, agent_ids: ['agent_child'] },
+      subagentAgentConfigs: [child],
+    });
+
+    const [rootInput] = await captureAgentInputs([root]);
+    const childInput = rootInput.subagentConfigs?.find(
+      (config) => config.type === 'agent_child',
+    )?.agentInputs;
+
+    expect(nameOf(rootInput)).toBe('Triage');
+    expect(nameOf(childInput)).toBe('Triage');
+  });
+
+  it('sends a non-ASCII name as b64 and an ephemeral run as empty', async () => {
+    const [named] = await captureAgentInputs([withNameHeader({ name: 'Équipe' })]);
+    expect(nameOf(named)).toBe(`b64:${Buffer.from('Équipe', 'utf8').toString('base64')}`);
+
+    jest.clearAllMocks();
+    const [ephemeral] = await captureAgentInputs([
+      withNameHeader({ id: 'openAI__gpt-4o___My Preset', name: 'My Preset' }),
+    ]);
+    expect(nameOf(ephemeral)).toBe('');
+  });
+});

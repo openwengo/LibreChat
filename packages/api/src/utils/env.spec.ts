@@ -2709,7 +2709,7 @@ describe('createSafeAgent', () => {
       author: 'user-123',
     } as Partial<Agent>);
 
-    expect(safeAgent).toEqual({ id: 'agent_HTbJ5rDW0kOOK1a5MPBSt' });
+    expect(safeAgent).toEqual({ id: 'agent_HTbJ5rDW0kOOK1a5MPBSt', name: 'Support Bot' });
   });
 
   it('omits an absent or null id rather than emitting a null value', () => {
@@ -2888,11 +2888,112 @@ describe('resolveHeaders agent placeholders', () => {
 
   it('does not resolve an unknown agent field', () => {
     const result = resolveHeaders({
-      headers: { 'X-Agent-Name': '{{LIBRECHAT_AGENT_NAME}}' },
-      agent: persistedAgent,
+      headers: { 'X-Agent-Instructions': '{{LIBRECHAT_AGENT_INSTRUCTIONS}}' },
+      agent: { ...persistedAgent, instructions: 'internal system prompt' } as Partial<Agent>,
       stripUnresolved: true,
     });
 
-    expect(result['X-Agent-Name']).toBe('{{LIBRECHAT_AGENT_NAME}}');
+    expect(result['X-Agent-Instructions']).toBe('{{LIBRECHAT_AGENT_INSTRUCTIONS}}');
+  });
+});
+
+/** Wengo fork: `{{LIBRECHAT_AGENT_NAME}}` — the agent's display name, user-authored. */
+describe('resolveHeaders agent name placeholder', () => {
+  const nameHeaders = { 'X-Agent-Name': '{{LIBRECHAT_AGENT_NAME}}' };
+  const agentNamed = (name: string) => ({ id: 'agent_HTbJ5rDW0kOOK1a5MPBSt', name });
+  const b64 = (value: string) => `b64:${Buffer.from(value, 'utf8').toString('base64')}`;
+  const resolveName = (
+    name: string,
+    extra: Partial<NonNullable<Parameters<typeof resolveHeaders>[0]>> = {},
+  ) =>
+    resolveHeaders({
+      headers: { ...nameHeaders },
+      agent: agentNamed(name),
+      stripUnresolved: true,
+      ...extra,
+    })['X-Agent-Name'];
+
+  it('passes a plain printable ASCII name through', () => {
+    expect(resolveName('Support Bot (v2) - L1/L2 #3')).toBe('Support Bot (v2) - L1/L2 #3');
+  });
+
+  it('sends a non-ASCII name as b64 — Latin-1 included, so every gateway decodes one way', () => {
+    expect(resolveName('Équipe Réclamations')).toBe(b64('Équipe Réclamations'));
+    expect(resolveName('Marić 🤖')).toBe(b64('Marić 🤖'));
+  });
+
+  it('never lets a line break reach the header (no injection)', () => {
+    const value = resolveName('Bot\r\nX-Injected: 1');
+    expect(value).toBe(b64('Bot\r\nX-Injected: 1'));
+    expect(value).not.toMatch(/[\r\n]/);
+  });
+
+  it('keeps template syntax in a name inert: later passes never expand it', () => {
+    process.env.WENGO_FORK_TEST_SECRET = 'do-not-leak';
+    try {
+      for (const name of [
+        '{{LIBRECHAT_USER_EMAIL}}',
+        '{{LIBRECHAT_BODY_CONVERSATIONID}}',
+        '{{MY_API_KEY}}',
+        '${WENGO_FORK_TEST_SECRET}',
+        '{{LIBRECHAT_TENANT_ID}}',
+      ]) {
+        const value = resolveName(name, {
+          user: { id: 'user-123', email: 'victim@example.com' },
+          body: { conversationId: 'convo-abc' },
+          customUserVars: { MY_API_KEY: 'sk-user-secret' },
+        });
+        expect(value).toBe(b64(name));
+      }
+    } finally {
+      delete process.env.WENGO_FORK_TEST_SECRET;
+    }
+  });
+
+  it('encodes a plain name that starts with the b64: marker, so decoding stays unambiguous', () => {
+    expect(resolveName('b64:hello')).toBe(b64('b64:hello'));
+  });
+
+  it('resolves beside the id in one value', () => {
+    expect(
+      resolveHeaders({
+        headers: { 'X-Agent': '{{LIBRECHAT_AGENT_ID}}|{{LIBRECHAT_AGENT_NAME}}' },
+        agent: agentNamed('Triage'),
+        stripUnresolved: true,
+      }),
+    ).toEqual({ 'X-Agent': 'agent_HTbJ5rDW0kOOK1a5MPBSt|Triage' });
+  });
+
+  it('is empty for an ephemeral agent, an agent without a name, or no agent', () => {
+    expect(
+      resolveHeaders({
+        headers: { ...nameHeaders },
+        agent: { id: 'openAI__gpt-4o___My Preset', name: 'My Preset' },
+        stripUnresolved: true,
+      })['X-Agent-Name'],
+    ).toBe('');
+    expect(
+      resolveHeaders({
+        headers: { ...nameHeaders },
+        agent: { id: 'agent_HTbJ5rDW0kOOK1a5MPBSt' },
+        stripUnresolved: true,
+      })['X-Agent-Name'],
+    ).toBe('');
+    expect(
+      resolveHeaders({ headers: { ...nameHeaders }, stripUnresolved: true })['X-Agent-Name'],
+    ).toBe('');
+  });
+
+  it('survives a staged first pass (preserveAgentId) and resolves in the second', () => {
+    const pending = resolveHeaders({
+      headers: { ...nameHeaders, 'X-User': '{{LIBRECHAT_USER_ID}}' },
+      user: { id: 'user-123' },
+      stripUnresolved: true,
+      preserveAgentId: true,
+    });
+    expect(pending).toEqual({ 'X-Agent-Name': '{{LIBRECHAT_AGENT_NAME}}', 'X-User': 'user-123' });
+    expect(
+      resolveHeaders({ headers: pending, agent: agentNamed('${HOME}'), stripUnresolved: true }),
+    ).toEqual({ 'X-Agent-Name': b64('${HOME}'), 'X-User': 'user-123' });
   });
 });
