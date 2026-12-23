@@ -21,6 +21,7 @@ const {
   resolveToolApprovalResume,
   recordToolApprovalAllows,
   resolveAgentBuilderAllowAlwaysPolicy,
+  resolveMCPAutoApproval,
   resolveRequestTenantId,
   getPluginHookSource,
   resolveAskUserQuestionResume,
@@ -1979,13 +1980,20 @@ const ResumeAgentController = async (req, res, next, initializeClient, addTitle)
         },
       );
 
+      const agentsEConfig = req.config?.endpoints?.[EModelEndpoint.agents];
+      const autoApproval = resolveMCPAutoApproval({
+        policy: agentsEConfig?.toolApproval,
+        agents: reachableAgents,
+      });
+      const asksEachUse = asksEveryUse(req);
       await execution.save(() =>
         recordToolApprovalAllows({
           userId,
           conversationId,
-          policy: resolveAgentBuilderAllowAlwaysPolicy(
-            req.config?.endpoints?.[EModelEndpoint.agents],
-          ),
+          policy: resolveAgentBuilderAllowAlwaysPolicy({
+            ...agentsEConfig,
+            toolApproval: autoApproval.policy,
+          }),
           pendingAction,
           resolutions: req.body.decisions,
           agents: reachableAgents,
@@ -1996,7 +2004,8 @@ const ResumeAgentController = async (req, res, next, initializeClient, addTitle)
             appConfig: req.config,
           },
           pluginHookSource: getPluginHookSource(),
-          asksEveryUse: asksEveryUse(req),
+          asksEveryUse: (names) => asksEachUse(names) || autoApproval.asksEveryUse(names),
+          approvalRemembers: autoApproval.remembers,
           request: req,
           addConvoToolApprovalAllows,
         }),

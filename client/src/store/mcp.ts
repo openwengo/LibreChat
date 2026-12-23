@@ -46,6 +46,24 @@ export type MCPFailure =
   | 'connect';
 
 /**
+ * The user's say over a spec's `mcpAuto`: whether it is on, and the servers kept
+ * out of it. A preference rather than a selection, so both hold across
+ * conversations and tabs, unlike the per-conversation picks above.
+ */
+export const mcpAutoAtom = atomWithStorage<boolean>(
+  LocalStorageKeys.MCP_AUTO,
+  true,
+  createAccountLocalStorage<boolean>(),
+  { getOnInit: true },
+);
+export const mcpExcludedAtom = atomWithStorage<string[]>(
+  LocalStorageKeys.MCP_EXCLUDED,
+  [],
+  createAccountLocalStorage<string[]>(),
+  { getOnInit: true },
+);
+
+/**
  * Server initialization state - shared globally so chat dropdown and settings panel
  * both see the same OAuth/initialization state.
  *

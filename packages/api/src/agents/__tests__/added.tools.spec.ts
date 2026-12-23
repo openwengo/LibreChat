@@ -33,7 +33,7 @@ const seed = (s: TModelSpec): TEphemeralAgent => ({
 });
 
 /** Primary on spec `a` through the real loader, then the added pane on spec `b`. */
-async function addedTools(a: TModelSpec, b: TModelSpec, toggles?: TEphemeralAgent) {
+async function load(a: TModelSpec, b: TModelSpec, toggles?: TEphemeralAgent) {
   const req = {
     user: { id: 'user123' },
     body: { spec: a.name, ephemeralAgent: toggles },
@@ -61,8 +61,22 @@ async function addedTools(a: TModelSpec, b: TModelSpec, toggles?: TEphemeralAgen
     },
     deps,
   );
-  return added?.tools;
+  return { primary, added };
 }
+
+const addedTools = async (...args: Parameters<typeof load>) => (await load(...args)).added?.tools;
+
+describe('the mark of an agent whose MCP servers came in by themselves', () => {
+  const auto = spec('auto', { mcpAuto: true });
+  test.each<[string, TModelSpec, TEphemeralAgent | undefined, boolean | undefined]>([
+    ['a spec with `mcpAuto`', auto, { mcp: [] }, true],
+    ['the user switched it off', auto, { mcp: [], mcp_auto: false }, undefined],
+    ['a spec without it', spec('plain'), { mcp: ['jira'] }, undefined],
+  ])('%s', async (_name, target, toggles, expected) => {
+    expect((await load(target, target, toggles)).primary?.mcp_auto).toBe(expected);
+    expect((await load(spec('other'), target, toggles)).added?.mcp_auto).toBe(expected);
+  });
+});
 
 describe('an added pane on another spec', () => {
   test.each<[string, TModelSpec, TModelSpec, 'seed' | TEphemeralAgent | undefined, string[]]>([

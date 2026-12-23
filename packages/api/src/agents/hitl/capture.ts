@@ -2,11 +2,13 @@ import { MAX_SUBAGENT_GRAPH_NODES } from 'librechat-data-provider';
 import type { Agents } from 'librechat-data-provider';
 import type { MCPToolAlias } from '~/tools/classification';
 import type { PendingActionContext } from './policy';
+import type { MCPAutoApproval } from './auto';
 import { captureRunToolApprovalBindings, describeRememberedToolApprovals } from './modes';
 import { captureCodeExecutionApprovalBinding } from '../execution';
 import { isStatefulCodeEnvironmentToolName } from './byom';
 import { collectAllowAlwaysAliases } from './allow';
 import { getA2APausedTasks } from '../a2a/run';
+import { markMCPAutoApprovals } from './auto';
 import { buildPendingAction } from './policy';
 
 export interface CaptureRunPendingActionInput {
@@ -16,6 +18,8 @@ export interface CaptureRunPendingActionInput {
   /** Complete initialized graph, including lazy/executing child participants. */
   resumeAgentIds?: readonly string[];
   aliases: readonly MCPToolAlias[];
+  /** What the run's `mcpAuto` confirmations promise on the card. Omitted, nothing is marked. */
+  autoApproval?: MCPAutoApproval;
   context: Omit<
     PendingActionContext,
     'codeExecutionBinding' | 'toolApprovalAliases' | 'resumeAgentIds' | 'a2aPausedTasks'
@@ -29,6 +33,7 @@ export function captureRunPendingAction({
   agents,
   resumeAgentIds,
   aliases,
+  autoApproval,
   context,
 }: CaptureRunPendingActionInput): Agents.PendingAction {
   let participants: string[] | undefined;
@@ -50,8 +55,9 @@ export function captureRunPendingAction({
       ? captureCodeExecutionApprovalBinding(agents)
       : undefined;
   const toolApprovalBindings = captureRunToolApprovalBindings(run, payload);
+  const described = describeRememberedToolApprovals(payload, toolApprovalBindings, run);
   const action = buildPendingAction(
-    describeRememberedToolApprovals(payload, toolApprovalBindings, run),
+    autoApproval ? markMCPAutoApprovals(described, autoApproval) : described,
     {
       ...context,
       ...(participants != null ? { resumeAgentIds: participants } : {}),

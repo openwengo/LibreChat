@@ -1,4 +1,11 @@
-import { bindToolApproval, bindToolApprovalIdentity, getToolApprovalIdentity } from './approval';
+import type { ToolEffect } from './approval';
+import {
+  getToolEffect,
+  bindToolEffect,
+  bindToolApproval,
+  getToolApprovalIdentity,
+  bindToolApprovalIdentity,
+} from './approval';
 /**
  * @fileoverview Tool definitions loader for event-driven mode.
  * Loads tool definitions without creating tool instances for efficient initialization.
@@ -38,6 +45,7 @@ export interface MCPServerTool {
     parameters?: JsonSchemaType;
   };
   serverToolName?: string;
+  effect?: ToolEffect;
 }
 
 export type MCPServerTools = Record<string, MCPServerTool>;
@@ -492,13 +500,16 @@ export async function loadToolDefinitions(
         if (toolDef?.function) {
           mcpToolDefs.push(
             bindToolApprovalIdentity(
-              {
-                name: actualToolName,
-                description: toolDef.function.description || `${actualToolName} tool`,
-                parameters: buildMcpParameters(toolDef.function.parameters),
-                serverName,
-                serverToolName: toolDef.serverToolName,
-              },
+              bindToolEffect(
+                {
+                  name: actualToolName,
+                  description: toolDef.function.description || `${actualToolName} tool`,
+                  parameters: buildMcpParameters(toolDef.function.parameters),
+                  serverName,
+                  serverToolName: toolDef.serverToolName,
+                },
+                toolDef.effect,
+              ),
               toolDef.serverToolName ??
                 actualToolName.slice(
                   0,
@@ -523,14 +534,17 @@ export async function loadToolDefinitions(
     if (toolMatch?.def.function) {
       mcpToolDefs.push(
         bindToolApprovalIdentity(
-          {
-            name: toolName,
-            description: toolMatch.def.function.description || `${toolName} tool`,
-            parameters: buildMcpParameters(toolMatch.def.function.parameters),
-            serverName,
-            serverToolName: toolMatch.def.serverToolName,
-            currentToolName: toolMatch.currentToolName,
-          },
+          bindToolEffect(
+            {
+              name: toolName,
+              description: toolMatch.def.function.description || `${toolName} tool`,
+              parameters: buildMcpParameters(toolMatch.def.function.parameters),
+              serverName,
+              serverToolName: toolMatch.def.serverToolName,
+              currentToolName: toolMatch.currentToolName,
+            },
+            toolMatch.def.effect,
+          ),
           toolMatch.def.serverToolName ??
             toolName.slice(
               0,
@@ -567,15 +581,18 @@ export async function loadToolDefinitions(
 
   const loadedTools = mcpToolDefs.map((def) =>
     bindToolApproval(
-      {
-        name: def.name,
-        description: def.description,
-        mcp: true as const,
-        mcpJsonSchema: def.parameters,
-        mcpRawServerName: def.serverName,
-        mcpServerToolName: def.serverToolName,
-        mcpCurrentToolName: def.currentToolName,
-      },
+      bindToolEffect(
+        {
+          name: def.name,
+          description: def.description,
+          mcp: true as const,
+          mcpJsonSchema: def.parameters,
+          mcpRawServerName: def.serverName,
+          mcpServerToolName: def.serverToolName,
+          mcpCurrentToolName: def.currentToolName,
+        },
+        getToolEffect(def),
+      ),
       undefined,
       undefined,
       getToolApprovalIdentity(def),

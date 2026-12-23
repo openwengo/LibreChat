@@ -2,7 +2,9 @@ import React, { createContext, useContext, useEffect, useMemo, useRef } from 're
 import { useSetRecoilState } from 'recoil';
 import { Tools, Constants, LocalStorageKeys, AgentCapabilities } from 'librechat-data-provider';
 import type { TAgentsEndpoint, TEphemeralAgent } from 'librechat-data-provider';
+import type { AutoServers } from '~/hooks';
 import {
+  useAutoServers,
   useMCPServerManager,
   useSearchApiKeyForm,
   useGetAgentsConfig,
@@ -11,6 +13,7 @@ import {
 import { getTimestampedValue } from '~/utils/timestamps';
 import { useGetStartupConfig } from '~/data-provider';
 import { ephemeralAgentByConvoId } from '~/store';
+import { getModelSpec } from '~/utils';
 
 interface BadgeRowContextType {
   conversationId?: string | null;
@@ -24,6 +27,8 @@ interface BadgeRowContextType {
   codeInterpreter: ReturnType<typeof useToolToggle>;
   searchApiKeyForm: ReturnType<typeof useSearchApiKeyForm>;
   mcpServerManager: ReturnType<typeof useMCPServerManager>;
+  /** The active spec's `mcpAuto` and the user's say over it; undefined when the spec has none. */
+  autoServers?: AutoServers;
 }
 
 const BadgeRowContext = createContext<BadgeRowContextType | undefined>(undefined);
@@ -280,6 +285,10 @@ export default function BadgeRowProvider({
     observeToolAuthorization,
   });
 
+  const autoServers = useAutoServers(
+    useMemo(() => getModelSpec({ specName, startupConfig })?.mcpAuto, [specName, startupConfig]),
+  );
+
   /* Memoized because this is an inline child of `ChatForm`, which re-renders on
      every keystroke: a fresh value here invalidated every consumer's memo, and
      the palette rebuilt its whole tool, skill and server catalog per character
@@ -297,6 +306,7 @@ export default function BadgeRowProvider({
       codeInterpreter,
       searchApiKeyForm,
       mcpServerManager,
+      autoServers,
     }),
     [
       skills,
@@ -310,6 +320,7 @@ export default function BadgeRowProvider({
       codeInterpreter,
       searchApiKeyForm,
       mcpServerManager,
+      autoServers,
     ],
   );
 

@@ -405,6 +405,7 @@ export type {
   PaletteModeView,
   PaletteEntryView,
   PalettePinView,
+  PaletteSwitchView,
   PaletteAttachView,
   PaletteListProps,
   PaletteListHandle,

@@ -2,7 +2,7 @@ const { logger } = require('@librechat/data-schemas');
 const { loadPrimaryAgent } = require('@librechat/api');
 const { isAgentsEndpoint, removeNullishValues, Constants } = require('librechat-data-provider');
 const { getMCPServerTools } = require('~/server/services/Config');
-const { getAccessibleMCPServers } = require('~/server/services/MCP');
+const { getAccessibleMCPServers, getConnectedMCPServers } = require('~/server/services/MCP');
 const db = require('~/models');
 
 const loadAgent = (params) =>
@@ -10,6 +10,7 @@ const loadAgent = (params) =>
     getAgent: db.getAgentWithVersionCount,
     getMCPServerTools,
     getAccessibleMCPServers,
+    getConnectedMCPServers,
   });
 
 const buildOptions = (req, endpoint, parsedBody, endpointType) => {

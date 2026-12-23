@@ -647,6 +647,25 @@ describe('recoverMCPServerCatalogs', () => {
     expect(result.size).toBe(2);
   });
 
+  it("asks to keep a server's hints unless a user added it", async () => {
+    const servers = [
+      { serverName: 'operator', serverConfig: serverConfig('operator') },
+      { serverName: 'own', serverConfig: { ...serverConfig('own'), source: 'user' as const } },
+    ];
+    const formatServerTools = jest.fn().mockReturnValue({});
+    await recoverMCPServerCatalogs(
+      { user, servers },
+      {
+        loadUserMCPAuthMap: jest.fn().mockResolvedValue({}),
+        discoverServerTools: jest.fn().mockResolvedValue({ tools: [] }),
+        formatServerTools,
+        getRecoveryGeneration: jest.fn().mockResolvedValue('generation-1'),
+      },
+    );
+    expect(formatServerTools).toHaveBeenCalledWith('operator', [], undefined, true);
+    expect(formatServerTools).toHaveBeenCalledWith('own', [], undefined, false);
+  });
+
   it('limits passive discovery to three concurrent servers across simultaneous catalog loads', async () => {
     const servers = Array.from({ length: 7 }, (_, index) => ({
       serverName: `server-${index}`,

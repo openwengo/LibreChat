@@ -29,8 +29,8 @@ import { announceStoppedReply } from '~/conversations/announce';
 import { restoreExecutionContext } from './authority/context';
 import { resolveAbortedTurnPersistence } from './compaction';
 import { buildAbortedResponseMetadata } from './usage';
+import { mayEndpointAskApproval } from './hitl/policy';
 import { getSafeErrorMetadata } from '~/utils/errors';
-import { isHITLEnabled } from './hitl/policy';
 
 /** Who is asking to stop the generation. */
 export interface StopUser {
@@ -51,7 +51,7 @@ export interface StopGenerationInput {
   /** The agents endpoint config: tool approval decides checkpoint pruning, `checkpointer`
    *  where the paused checkpoint lives. */
   agents?: {
-    toolApproval?: Parameters<typeof isHITLEnabled>[0];
+    toolApproval?: Parameters<typeof mayEndpointAskApproval>[0];
     checkpointer?: Parameters<typeof captureAgentCheckpointGeneration>[1];
     sdkRuntimes?: NonNullable<TAgentsEndpoint>['sdkRuntimes'];
   };
@@ -251,7 +251,7 @@ export async function stopGeneration(
   const initialResolvedAskUserQuestions = job.metadata?.resolvedAskUserQuestions;
   const shouldPruneCheckpoint =
     privateTarget != null ||
-    isHITLEnabled(agents?.toolApproval) ||
+    mayEndpointAskApproval(agents?.toolApproval) ||
     job.metadata?.pendingAction != null ||
     (initialResolvedAskUserQuestions?.length ?? 0) > 0;
   const checkpointNamespace =

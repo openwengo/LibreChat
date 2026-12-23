@@ -275,6 +275,7 @@ import { buildToolApprovalHooks } from '~/agents/hitl/hooks';
 import { getAgentCheckpointer } from '~/agents/checkpointer';
 import { getReasoningReplayTarget } from './reasoningReplay';
 import { withEndpointSummarization } from './summarization';
+import { resolveMCPAutoApproval } from '~/agents/hitl/auto';
 import { usesVertexAI } from '~/endpoints/anthropic/vertex';
 import { getPluginHookSource } from '~/agents/hooks/source';
 import { getOpenAIConfig } from '~/endpoints/openai/config';
@@ -5129,8 +5130,12 @@ export async function createRun({
    */
   // Resolve the effective policy through the single seam so BYOM defaults and
   // future persisted per-agent / per-skill sources do not leak into this call site.
+  const autoApproval = resolveMCPAutoApproval({
+    policy: agentsEndpointConfig?.toolApproval,
+    agents,
+  });
   const toolApprovalPolicy = resolveToolApprovalPolicy({
-    endpoint: agentsEndpointConfig?.toolApproval,
+    endpoint: autoApproval.policy,
     attachedCodeEnvironment: attachedCodeEnvironmentAgentIds.size > 0,
     ownerApproval: grantExecution?.mayAsk === true,
     skillLearning: skillLearning?.layer,
@@ -5198,6 +5203,7 @@ export async function createRun({
       { hook: agentApprovalSession.hook },
       ...(resolvedToolApprovalHooks ?? buildToolApprovalHooks(approvalContext)),
       ...(attachedHook ? [{ hook: attachedHook }] : []),
+      ...autoApproval.hooks(toolApprovalAllows),
       /** Last, so its `allowedDecisions` (no `edit`) is the one the fold keeps. */
       ...(skillLearning ? [{ hook: skillLearning.hook(hitlCapable === true) }] : []),
     ],

@@ -19,6 +19,8 @@ const ACCOUNT_CHOICE_PREFIXES = [
   LocalStorageKeys.LAST_ARTIFACTS_TOGGLE_,
   LocalStorageKeys.LAST_SKILLS_TOGGLE_,
   LocalStorageKeys.PIN_MCP_,
+  LocalStorageKeys.MCP_AUTO,
+  LocalStorageKeys.MCP_EXCLUDED,
   LocalStorageKeys.LAST_AGENT_PROVIDER,
   LocalStorageKeys.LAST_AGENT_MODEL,
   LocalStorageKeys.LAST_PROMPT_CATEGORY,

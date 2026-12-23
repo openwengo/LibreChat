@@ -5,7 +5,9 @@ import React from 'react';
 import { Provider, createStore, useAtomValue } from 'jotai';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import {
+  MCP_AUTO_LISTED_REASON,
   SCHEDULE_APPROVAL_REASON,
+  MCP_AUTO_DESTRUCTIVE_REASON,
   HOOK_FAILURE_APPROVAL_REASON,
   SUBSCRIPTION_APPROVAL_REASON,
 } from 'librechat-data-provider';
@@ -151,6 +153,22 @@ describe('ToolApproval', () => {
       />,
     );
     expect(screen.getByText('Deletes a file')).toBeInTheDocument();
+  });
+
+  test.each([
+    [
+      MCP_AUTO_DESTRUCTIVE_REASON,
+      'This tool can change or delete data, and MCP auto mode added it to this chat.',
+    ],
+    [
+      MCP_AUTO_LISTED_REASON,
+      'In MCP auto mode, this tool needs your approval each time it is used.',
+    ],
+  ])('explains %s', (description, text) => {
+    renderCards(
+      <ToolApproval approval={{ ...approval(), description }} toolCallId="call-1" args={{}} />,
+    );
+    expect(screen.getByText(text)).toBeInTheDocument();
   });
 
   test('in the review panel, draws the decision alone', () => {

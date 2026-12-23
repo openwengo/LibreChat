@@ -344,6 +344,9 @@ endpoints:
         - 'inspect_example'
         - 'mcp:e2e-memory:approval_*'
       reason: E2E approval required before running {tool}.
+      # Only the `mcpAuto` spec below is held to it (mcp-auto.spec.ts).
+      mcpAuto:
+        destructive: chat
       hooks:
         - module: e2e/setup/tool-approval-hook.js
           matcher: ^approval_probe_mcp_e2e-memory$
@@ -648,6 +651,14 @@ modelSpecs:
       label: 'E2E OAuth Turn Start'
       deferLoading: true
       mcpServers: ['e2e-oauth']
+      preset:
+        endpoint: 'Mock Provider A'
+        model: 'mock-model-a'
+
+    - name: 'e2e-mcp-auto'
+      label: 'E2E MCP Auto'
+      mcpAuto:
+        - 'e2e-memory'
       preset:
         endpoint: 'Mock Provider A'
         model: 'mock-model-a'

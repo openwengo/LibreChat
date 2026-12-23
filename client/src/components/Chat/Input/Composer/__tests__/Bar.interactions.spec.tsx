@@ -431,7 +431,7 @@ describe('Bar tool chip order', () => {
 
     /* Open the real MCP Servers dialog and select a server wider than every pinned badge. */
     await user.click(screen.getByRole('button', { name: 'MCP Servers' }));
-    const mcpCard = await screen.findByRole('button', { name: /GitHub Enterprise MCP/ });
+    const mcpCard = await screen.findByRole('switch', { name: /GitHub Enterprise MCP/ });
     await user.click(mcpCard);
     await user.keyboard('{Escape}');
     await waitFor(() =>

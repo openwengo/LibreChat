@@ -20,6 +20,7 @@ import { matchesView } from '~/components/SidePanel/Agents/Tools/items/filtering
 import { itemKey } from '~/components/SidePanel/Agents/Tools/items/selectors';
 import { useLocalize, useToolFavorites } from '~/hooks';
 import FileGrid, { FILE_VIEWS } from './Files';
+import Auto from './Auto';
 
 export type CatalogSection = 'skill' | 'mcp' | 'files';
 
@@ -150,6 +151,7 @@ function EntryGrid({
             const status = byKey.get(itemKey(item))?.status;
             return status?.label ? status : undefined;
           }}
+          asSwitches={section === 'mcp'}
           favoriteKeys={favoriteKeys}
           onToggleFavorite={toggle}
           emptyKey={
@@ -171,6 +173,8 @@ interface CatalogContentProps {
   viewOptions?: Array<{ value: string; label: string }>;
   view?: string;
   onViewChange?: (value: string) => void;
+  /** Sits between the title and the search field, outside the scrolling list. */
+  setting?: React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -186,6 +190,7 @@ export function CatalogContent({
   viewOptions,
   view,
   onViewChange,
+  setting,
   children,
 }: CatalogContentProps) {
   const viewLabelId = useId();
@@ -196,6 +201,7 @@ export function CatalogContent({
       <div className="flex h-full min-h-0 min-w-0 flex-col gap-3">
         <OGDialogTitle>{title}</OGDialogTitle>
         <OGDialogDescription className="sr-only">{searchLabel}</OGDialogDescription>
+        {setting}
         {/* Reaches into the dialog's right padding so the scrollbar sits at the
             edge, and pads the content back so the cards keep their inset. The
             controls ride inside it as a sticky header, so they share the cards'
@@ -326,6 +332,7 @@ export default function Catalog({
           filterLabel={localize(FILTER[current])}
           viewOptions={viewOptions}
           view={current === 'files' ? fileView : view}
+          setting={current === 'mcp' ? <Auto /> : undefined}
           onViewChange={(value) =>
             current === 'files' ? setFileView(value as FileView) : setView(value as View)
           }

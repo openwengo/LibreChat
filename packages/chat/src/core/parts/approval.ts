@@ -3,7 +3,9 @@ import {
   skillChangeTitle,
   readScheduleReason,
   SUBSCRIBE_AGENT_LABEL,
+  MCP_AUTO_LISTED_REASON,
   SCHEDULE_APPROVAL_REASON,
+  MCP_AUTO_DESTRUCTIVE_REASON,
   HOOK_FAILURE_APPROVAL_REASON,
   SUBSCRIPTION_APPROVAL_REASON,
 } from 'librechat-data-provider';
@@ -50,7 +52,9 @@ const CONTROL_CHARACTERS =
 type ApprovalDescriptionKey =
   | 'com_ui_approval_schedule_owner'
   | 'com_ui_approval_subscription_owner'
-  | 'com_ui_approval_hook_failed';
+  | 'com_ui_approval_hook_failed'
+  | 'com_ui_approval_mcp_auto_destructive'
+  | 'com_ui_approval_mcp_auto_listed';
 
 /** Explanations the server sends as a code, keyed to the copy that says each in the reader's
  *  language. Any other description is the tool's own wording and is shown as sent. */
@@ -58,6 +62,8 @@ const DESCRIPTION_KEYS = new Map<string, ApprovalDescriptionKey>([
   [SCHEDULE_APPROVAL_REASON, 'com_ui_approval_schedule_owner'],
   [SUBSCRIPTION_APPROVAL_REASON, 'com_ui_approval_subscription_owner'],
   [HOOK_FAILURE_APPROVAL_REASON, 'com_ui_approval_hook_failed'],
+  [MCP_AUTO_DESTRUCTIVE_REASON, 'com_ui_approval_mcp_auto_destructive'],
+  [MCP_AUTO_LISTED_REASON, 'com_ui_approval_mcp_auto_listed'],
 ]);
 
 /** The translation key for a coded approval description, or `undefined` for one shown as sent. */

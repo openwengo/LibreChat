@@ -148,6 +148,7 @@ const ADMIN_CONFIGURABLE_FIELDS = [
   'iconPath',
   'startup',
   'chatMenu',
+  'mcpAuto',
   'toolFilter',
   'omitEmptyOptionalArgs',
   'serverInstructions',

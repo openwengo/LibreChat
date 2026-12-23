@@ -14,8 +14,17 @@ import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { ToolFilter } from 'librechat-data-provider';
 import type { LCAvailableTools, LCFunctionTool, ParsedServerConfig } from './types';
 import type { MCPClientCapabilityProfile } from './capabilities';
-import { canUseAppConnection, isToolAllowed, requiresEphemeralUserConnection } from './utils';
-import { assertToolApprovalExecution, withToolApprovalTransport } from '~/tools/approval';
+import {
+  isUserSourced,
+  isToolAllowed,
+  canUseAppConnection,
+  requiresEphemeralUserConnection,
+} from './utils';
+import {
+  readToolEffect,
+  withToolApprovalTransport,
+  assertToolApprovalExecution,
+} from '~/tools/approval';
 import { normalizeJsonSchema, resolveJsonSchemaRefs } from './zod';
 import { STANDARD_MCP_CAPABILITY_PROFILE } from './capabilities';
 import { getMCPToolCatalogGeneration } from './toolsChanged';
@@ -73,7 +82,7 @@ export function createMCPStructuredTool(
 
 /** `_meta` carries the MCP Apps `ui.visibility` used to hide app-only tools from the model. */
 export type MCPToolInput = Pick<Tool, 'name' | 'description'> &
-  Partial<Pick<Tool, 'inputSchema' | '_meta'>>;
+  Partial<Pick<Tool, 'inputSchema' | 'annotations' | '_meta'>>;
 
 export interface MCPToolCacheDeps {
   getCachedTools: (options?: {
@@ -148,11 +157,16 @@ export interface MCPToolCacheService {
   ) => Promise<LCAvailableTools | null>;
 }
 
-/** Converts an MCP tools/list response into LibreChat's server-qualified catalog format. */
+/**
+ * Converts an MCP tools/list response into LibreChat's server-qualified catalog format.
+ * `trusted` keeps the hints the server publishes about its tools. They relax confirmations, so
+ * they are believed only from a server an administrator configured.
+ */
 export function formatMCPServerTools(
   serverName: string,
   tools: MCPToolInput[],
   toolFilter?: ToolFilter,
+  trusted = false,
 ): LCAvailableTools {
   const serverTools: LCAvailableTools = {};
   const allowedTools = toolFilter
@@ -181,6 +195,10 @@ export function formatMCPServerTools(
     };
     if (keyToolName !== tool.name) {
       entry.serverToolName = tool.name;
+    }
+    const effect = readToolEffect(tool, trusted);
+    if (effect != null) {
+      entry.effect = effect;
     }
     serverTools[name] = entry;
   }
@@ -334,7 +352,12 @@ export function createMCPToolCacheService(deps: MCPToolCacheDeps): MCPToolCacheS
       }
       const resolvedConfig = await resolveCacheConfig(userId, serverName, serverConfig);
       /** Cache keys are model-facing and must match runtime tool instance names. */
-      const serverTools = formatMCPServerTools(serverName, tools, resolvedConfig?.toolFilter);
+      const serverTools = formatMCPServerTools(
+        serverName,
+        tools,
+        resolvedConfig?.toolFilter,
+        resolvedConfig != null && !isUserSourced(resolvedConfig),
+      );
       const configGeneration = resolvedConfig
         ? getMCPToolCatalogGeneration(resolvedConfig, capabilityProfile)
         : undefined;

@@ -601,6 +601,48 @@ describe('createMCPToolCacheService', () => {
       expect(result?.[strippedKey]?.serverToolName).toBe('acme_search');
     });
 
+    it.each([
+      ['an operator', undefined, ['read', 'write', 'destructive', 'destructive', undefined]],
+      ['a user', 'user' as const, [undefined, undefined, undefined, undefined, undefined]],
+    ])("reads the hints of %s's server", async (_owner, source, effects) => {
+      const config = { ...cacheableConfig, source };
+      const annotations = [
+        { readOnlyHint: true, destructiveHint: true },
+        { destructiveHint: false },
+        { destructiveHint: true },
+        { readOnlyHint: false },
+        { title: 'No hint' },
+      ];
+      const result = await createMCPToolCacheService(
+        createMockDeps({ getServerConfig: jest.fn().mockResolvedValue(config) }),
+      ).updateMCPServerTools({
+        userId: 'u1',
+        serverName: 'acme',
+        tools: [
+          ...annotations.map((hints, index) => ({ name: `t${index}`, annotations: hints })),
+          {
+            name: 'send',
+            annotations: { readOnlyHint: true },
+            _meta: { 'anthropic/requiresUserInteraction': true },
+          },
+        ],
+      });
+      expect(result?.[toolName('send', 'acme')]?.effect).toBe('critical');
+      expect(annotations.map((_, i) => result?.[toolName(`t${i}`, 'acme')]?.effect)).toEqual(
+        effects,
+      );
+    });
+
+    it('believes no hint when the server config cannot be read', async () => {
+      const deps = createMockDeps({ getServerConfig: jest.fn().mockRejectedValue(new Error()) });
+      const result = await createMCPToolCacheService(deps).updateMCPServerTools({
+        userId: 'u1',
+        serverName: 'acme',
+        tools: [{ name: 'search', annotations: { readOnlyHint: true } }],
+      });
+      expect(result?.[toolName('search', 'acme')]?.effect).toBeUndefined();
+    });
+
     it('builds request-scoped tools without caching them', async () => {
       const deps = createMockDeps({
         getServerConfig: jest.fn().mockResolvedValue(requestScopedConfig),

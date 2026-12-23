@@ -1,4 +1,4 @@
-import type { MCPServerStatus } from 'librechat-data-provider';
+import type { MCPOptions, MCPServerStatus, TModelSpec } from 'librechat-data-provider';
 import type { MCPServerDefinition } from '~/hooks/MCP/useMCPServerManager';
 import type { MCPServerStatusIconProps } from './MCPServerStatusIcon';
 import type { MCPConnectionView } from '~/hooks/MCP/connection';
@@ -276,4 +276,31 @@ export function compareMCPServerNames(
   bKey: string,
 ): number {
   return serverNameCollator.compare(aName, bName) || compareCodeUnits(aKey, bKey);
+}
+
+/** Whether the server needs nothing from the user: it neither signs in nor takes variables. */
+export function isOpenMCPServer(
+  config: Pick<MCPOptions, 'requiresOAuth' | 'oauth' | 'customUserVars'>,
+): boolean {
+  const signsIn =
+    config.requiresOAuth !== false && (config.requiresOAuth === true || config.oauth != null);
+  return !signsIn && Object.keys(config.customUserVars ?? {}).length === 0;
+}
+
+/**
+ * Whether a model spec's `mcpAuto` brings the server into the turn by itself:
+ * the spec considers it, and it needs nothing more from the user. A server's own
+ * `mcpAuto: false` keeps it out unless the spec names it. Mirrors the server's
+ * rule with what the client knows: a usable connection, or an open server.
+ */
+export function isMCPServerAutomatic(
+  mcpAuto: TModelSpec['mcpAuto'],
+  serverName: string,
+  config: Pick<MCPOptions, 'mcpAuto' | 'requiresOAuth' | 'oauth' | 'customUserVars'>,
+  canUse: boolean,
+): boolean {
+  const considered = Array.isArray(mcpAuto)
+    ? mcpAuto.includes(serverName)
+    : mcpAuto === true && config.mcpAuto !== false;
+  return considered && (canUse || isOpenMCPServer(config));
 }

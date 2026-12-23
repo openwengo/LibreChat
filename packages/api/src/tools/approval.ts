@@ -2,19 +2,31 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { digestMCPAuthorityValue } from '@librechat/data-schemas';
 import type { ToolApprovalAuthKind } from 'librechat-data-provider';
 import type { SubagentExecutionContext } from '@librechat/agents';
+import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 const invocationKey: unique symbol = Symbol('toolApprovalInvocation');
 const bindingKey: unique symbol = Symbol.for('librechat.toolApprovalBinding');
 const nameKey: unique symbol = Symbol.for('librechat.toolApprovalName');
 const identityKey: unique symbol = Symbol.for('librechat.toolApprovalIdentity');
 const authKindKey: unique symbol = Symbol.for('librechat.toolApprovalAuthKind');
 const reviewAuthorityKey: unique symbol = Symbol.for('librechat.toolReviewAuthority');
+const effectKey: unique symbol = Symbol.for('librechat.toolEffect');
 type BoundTool = {
   [bindingKey]?: string;
   [nameKey]?: string;
   [identityKey]?: string;
   [reviewAuthorityKey]?: string;
   [authKindKey]?: ToolApprovalAuthKind;
+  [effectKey]?: ToolEffect;
 };
+
+/**
+ * What a tool's server says a call does. A `write` changes things without destroying any; a
+ * `critical` call is one the server wants a person to approve each time.
+ */
+export type ToolEffect = 'read' | 'write' | 'destructive' | 'critical';
+
+/** The mark a server puts in a tool's `_meta` for Claude Code to ask before every call. */
+const USER_INTERACTION_META = 'anthropic/requiresUserInteraction';
 
 /** Object spreads retain the binding; JSON/provider payloads cannot expose it. */
 export function bindToolApproval<T extends object>(
@@ -31,6 +43,35 @@ export function bindToolApproval<T extends object>(
   if (reviewAuthority != null) (tool as BoundTool)[reviewAuthorityKey] = reviewAuthority;
   if (authKind != null) (tool as BoundTool)[authKindKey] = authKind;
   return tool;
+}
+
+/**
+ * Reads what an MCP server publishes about a tool. Undefined when it says nothing, which the
+ * MCP specification reads as destructive; kept apart so a caller can tell the two. The hints
+ * relax a confirmation, so they count only when `trusted`; asking for one needs no trust.
+ */
+export function readToolEffect(
+  { annotations, _meta }: Pick<Tool, 'annotations' | '_meta'>,
+  trusted: boolean,
+): ToolEffect | undefined {
+  if (_meta?.[USER_INTERACTION_META] === true) return 'critical';
+  if (!trusted) return undefined;
+  if (annotations?.readOnlyHint === true) return 'read';
+  if (annotations?.destructiveHint === false) return 'write';
+  if (annotations?.destructiveHint === true || annotations?.readOnlyHint === false) {
+    return 'destructive';
+  }
+  return undefined;
+}
+
+/** Carried like the binding above: kept by object spreads, never serialized to a provider. */
+export function bindToolEffect<T extends object>(tool: T, effect: ToolEffect | undefined): T {
+  if (effect != null) (tool as BoundTool)[effectKey] = effect;
+  return tool;
+}
+
+export function getToolEffect(tool: object): ToolEffect | undefined {
+  return (tool as BoundTool)[effectKey];
 }
 
 export function getToolApprovalAuthKind(tool: object): ToolApprovalAuthKind | undefined {

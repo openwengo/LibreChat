@@ -61,6 +61,16 @@ export interface PalettePinView {
   onPinChange: (pinned: boolean) => void;
 }
 
+/** A mode the host offers for a whole section, such as using every connected server. Drawn as a
+ *  switch on the section's header, before its pin and "Show all". */
+export interface PaletteSwitchView {
+  label: string;
+  /** Says what the mode does. It starts with `label`, so speech input finds the control. */
+  description: string;
+  on: boolean;
+  onChange: (on: boolean) => void;
+}
+
 /** One upload destination. */
 export interface PaletteAttachView {
   id: string;
@@ -106,6 +116,8 @@ export interface PaletteSources {
   toggleFavorite(itemType: string, itemId: string): void;
   /** The sections whose header carries a pin toggle. */
   pins: Readonly<Partial<Record<PaletteSection, PalettePinView>>>;
+  /** The sections whose header carries a mode switch. */
+  switches?: Readonly<Partial<Record<PaletteSection, PaletteSwitchView>>>;
   attachEntries: readonly PaletteAttachView[];
   fileInputRef: Ref<HTMLInputElement>;
   onFileChange(event: ChangeEvent<HTMLInputElement>): void;

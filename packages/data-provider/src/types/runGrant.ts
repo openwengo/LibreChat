@@ -15,6 +15,13 @@ export const SUBSCRIPTION_APPROVAL_REASON = 'subscription_owner_approval';
 /** The same, when a tool-approval policy hook fails to load or run and fails closed. */
 export const HOOK_FAILURE_APPROVAL_REASON = 'tool_approval_hook_failed';
 
+/** The same, for a tool a spec with `mcpAuto` brought in that its server says can destroy data,
+ *  or says nothing about. */
+export const MCP_AUTO_DESTRUCTIVE_REASON = 'mcp_auto_destructive';
+
+/** The same, for one `toolApproval.mcpAuto.ask` lists. */
+export const MCP_AUTO_LISTED_REASON = 'mcp_auto_listed';
+
 /** The most characters of one entry of a grant's list. */
 export const MAX_RUN_GRANT_ITEM_LENGTH = 256;
 const identifier = z.string().trim().min(1).max(MAX_RUN_GRANT_ITEM_LENGTH);
