@@ -3874,6 +3874,39 @@ describe('ResumeAgentController (POST /agents/chat/resume)', () => {
       );
     });
 
+    it.each([
+      ['a destructive tool', ['mcp:chat:*'], [['delete_mcp_drive']]],
+      ['nothing once the tool is listed', ['mcp:drive:*'], []],
+    ])('remembers %s that an `mcpAuto` card was plainly approved for', async (_n, ask, stored) => {
+      const job = withAllowAlways(makeToolApprovalJob());
+      requestConfigOverrides.endpoints.agents.toolApproval = {
+        mcpAuto: { destructive: 'chat', ask },
+      };
+      job.metadata.pendingAction.payload = {
+        type: 'tool_approval',
+        action_requests: [{ tool_call_id: 'tc1', name: 'delete_mcp_drive', arguments: {} }],
+        review_configs: [
+          { tool_call_id: 'tc1', allowed_decisions: ['approve', 'reject'], remember_scope: 'chat' },
+        ],
+      };
+      mockGenerationJobManager.getJob.mockResolvedValue(job);
+      const agent = {
+        id: 'openAI__gpt-4',
+        mcp_auto: true,
+        toolDefinitions: [{ name: 'delete_mcp_drive' }],
+      };
+      const client = makeClient({ options: { agent } });
+      mockInitializeClient.mockResolvedValue({ client, userMCPAuthMap: {} });
+      const res = await post(approveBody());
+      await settled;
+      await flush();
+      expect(res.status).toBe(200);
+      expect(client.resumeCompletion).toHaveBeenCalledTimes(1);
+      expect(mockAddConvoToolApprovalAllows.mock.calls.map(([call]) => call.toolNames)).toEqual(
+        stored,
+      );
+    });
+
     it('approves a builder write once without storing it', async () => {
       const job = withAllowAlways(makeToolApprovalJob());
       requestConfigOverrides.endpoints.agents.builder = {

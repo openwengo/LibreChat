@@ -62,7 +62,7 @@ test.describe('MCP Servers chip', () => {
     const dialog = page.getByRole('dialog', { name: DIALOG_NAME, exact: true });
     await expect(dialog).toBeVisible();
     await expect(
-      dialog.getByRole('button', { name: new RegExp(`^${SERVER_TITLE}`) }),
+      dialog.getByRole('switch', { name: new RegExp(`^${SERVER_TITLE}`) }),
     ).toBeVisible();
     await expect(dialog.getByRole('searchbox')).toBeVisible();
 

@@ -34,7 +34,11 @@ import {
   useAgentCapabilities,
   useSkillActiveState,
 } from '~/hooks';
-import { getStatusColor, getMCPStatusLabelKey } from '~/components/MCP/mcpServerUtils';
+import {
+  getStatusColor,
+  getMCPStatusLabelKey,
+  isMCPServerAutomatic,
+} from '~/components/MCP/mcpServerUtils';
 import { filterSkillsForPopover } from '~/components/Chat/Input/SkillsCommand';
 import { useAgentsMapContext, useBadgeRowContext } from '~/Providers';
 import { useSkillsInfiniteQuery } from '~/data-provider';
@@ -89,6 +93,8 @@ export interface PaletteEntry {
   ownedByUser?: boolean;
   /** Connection state of an MCP server, drawn on the row and its card. */
   status?: PaletteEntryView['status'];
+  /** An MCP server the spec's `mcpAuto` brings in, on without the user having picked it. */
+  automatic?: boolean;
 }
 
 /** Accumulates skill pages so client-side search covers the full catalog. */
@@ -279,6 +285,7 @@ export default function usePaletteEntries({
       artifacts,
       mcpServerManager,
       searchApiKeyForm,
+      autoServers,
     } = context;
 
     const pushTool = (
@@ -518,16 +525,39 @@ export default function usePaletteEntries({
         const canUse =
           connectionViews?.[server.serverName]?.canUse ??
           connectionStatus?.[server.serverName]?.connectionState === 'connected';
+        const picked = selected.has(server.serverName);
+        const eligible =
+          autoServers?.enabled === true &&
+          isMCPServerAutomatic(autoServers.offered, server.serverName, server.config, canUse);
+        const excluded =
+          autoServers?.enabled === true && autoServers.excluded.has(server.serverName);
+        const automatic = eligible && !picked && !excluded;
         /* A row for a server that is not ready routes through the manager
            instead of blindly selecting: credentials first when the server wants
            custom variables, otherwise a reinitialize, which runs the OAuth
            flow when needed and selects the server itself once it is ready.
            Selecting an unusable server here used to be a dead end: every
            connect, authenticate and retry control lived in the menu this
-           palette replaced. */
+           palette replaced.
+
+           Under `mcpAuto` the row says whether the next message uses the server,
+           however it got there: turning one off keeps it out of the automatic
+           set too, or it would come straight back, and turning it on again puts
+           it back in that set rather than picking it. */
         const selectServer = () => {
-          if (selected.has(server.serverName)) {
+          if (picked) {
             toggleServerSelection?.(server.serverName);
+          }
+          if (picked || automatic) {
+            if (eligible) {
+              autoServers?.setExcluded(server.serverName, true);
+            }
+            return;
+          }
+          if (excluded) {
+            autoServers?.setExcluded(server.serverName, false);
+          }
+          if (eligible) {
             return;
           }
           if (!canUse) {
@@ -570,6 +600,21 @@ export default function usePaletteEntries({
           }
           return undefined;
         };
+        /* Under `mcpAuto` a server that is ready says who turned it on or off
+           instead of its connection state: a picked one stays when the mode is
+           switched off, an automatic one goes. */
+        const getChoice = (): PaletteEntryView['status'] => {
+          if (picked && autoServers?.enabled === true && (eligible || canUse)) {
+            return { label: localize('com_ui_mcp_auto_picked'), tone: 'bg-status-success' };
+          }
+          if (automatic) {
+            return { label: localize('com_ui_mcp_auto'), tone: 'bg-status-success' };
+          }
+          if (eligible && !picked) {
+            return { label: localize('com_ui_mcp_auto_excluded'), tone: 'bg-status-neutral' };
+          }
+          return undefined;
+        };
         entries.push({
           key: `mcp:${server.serverName}`,
           itemType: 'mcp',
@@ -591,7 +636,8 @@ export default function usePaletteEntries({
               <MCPIcon className="h-4 w-4" aria-hidden="true" />
             ),
           section: 'mcp',
-          active: selected.has(server.serverName),
+          active: picked || automatic,
+          automatic,
           pinned: false,
           onSelect: selectServer,
           modes: getServerModes(),
@@ -599,7 +645,7 @@ export default function usePaletteEntries({
           /* Only the owner role carries Share, so it separates a server this
              user made from one merely shared with them. */
           ownedByUser: hasPermissions(server.effectivePermissions, PermissionBits.SHARE),
-          status: getServerStatus(server.serverName),
+          status: getChoice() ?? getServerStatus(server.serverName),
         });
       }
     }

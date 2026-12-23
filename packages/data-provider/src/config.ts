@@ -1713,6 +1713,28 @@ export const toolApprovalHookConfigSchema = z.object({
 
 export type TToolApprovalHookConfig = z.infer<typeof toolApprovalHookConfigSchema>;
 
+/**
+ * Confirmations for chats under a model spec with `mcpAuto`, whose servers come in without
+ * the user picking them. Tools are told apart by the hints their server publishes
+ * (`readOnlyHint`, `destructiveHint`); a tool without hints counts as destructive, as the MCP
+ * specification has it, and the hints of a server a user added are not believed. A tool whose
+ * server sets `anthropic/requiresUserInteraction` in its `_meta`, as it does for Claude Code,
+ * asks before every call.
+ */
+export const mcpAutoApprovalSchema = z.object({
+  /**
+   * Destructive tools: `chat` asks once per tool in each conversation, `ask` asks before
+   * every call, `allow` never asks. Defaults to `allow`.
+   */
+  destructive: z.enum(['ask', 'chat', 'allow']).optional(),
+  /** Tools that ask before every call whatever their hints say, such as sending an email. */
+  ask: z.array(z.string()).optional(),
+  /** Tools that never ask, whatever their server says of them. `ask` wins over it. */
+  allow: z.array(z.string()).optional(),
+});
+
+export type TMCPAutoApproval = z.infer<typeof mcpAutoApprovalSchema>;
+
 export const toolApprovalPolicySchema = z
   .object({
     enabled: z.boolean().optional(),
@@ -1743,6 +1765,13 @@ export const toolApprovalPolicySchema = z
     allowAlwaysMaxTools: z.number().int().min(1).max(1024).optional(),
     /** Longest tool name that may be remembered. Defaults to 256. */
     allowAlwaysMaxToolNameLength: z.number().int().min(1).max(1024).optional(),
+    /**
+     * Confirmations for chats under a spec with `mcpAuto`. They need no `enabled: true`, and
+     * leave every other chat and every saved agent as they are; `enabled: false` turns them
+     * off with the rest. Next to `enabled: true` they add to the lists above, and remembering
+     * a `chat` answer then needs `allowAlways`.
+     */
+    mcpAuto: mcpAutoApprovalSchema.optional(),
     /**
      * Programmatic policy hooks loaded from modules at startup. They layer on top of the
      * static lists above for dynamic, context-aware decisions the lists can't express
@@ -7789,6 +7818,10 @@ export enum LocalStorageKeys {
   LAST_AGENT_MODEL = 'lastAgentModel',
   /** Pin state for MCP tools per conversation ID */
   PIN_MCP_ = 'PIN_MCP_',
+  /** Whether a spec's `mcpAuto` is on for this user, in every conversation */
+  MCP_AUTO = 'mcpAuto',
+  /** Servers this user keeps out of `mcpAuto`, in every conversation */
+  MCP_EXCLUDED = 'mcpExcluded',
   /** Pin state for Web Search per conversation ID */
   PIN_WEB_SEARCH_ = 'PIN_WEB_SEARCH_',
   /** Pin state for Code Interpreter per conversation ID */

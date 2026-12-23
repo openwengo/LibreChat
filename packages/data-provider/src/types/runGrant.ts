@@ -12,6 +12,13 @@ export const SCHEDULE_APPROVAL_REASON = 'schedule_owner_approval';
 /** The same, for an approval that the owner of an event subscription asked for. */
 export const SUBSCRIPTION_APPROVAL_REASON = 'subscription_owner_approval';
 
+/** The same, for a tool a spec with `mcpAuto` brought in that its server says can destroy data,
+ *  or says nothing about. */
+export const MCP_AUTO_DESTRUCTIVE_REASON = 'mcp_auto_destructive';
+
+/** The same, for one `toolApproval.mcpAuto.ask` lists. */
+export const MCP_AUTO_LISTED_REASON = 'mcp_auto_listed';
+
 const identifier = z.string().trim().min(1).max(256);
 const timestamp = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const safeUrl = z

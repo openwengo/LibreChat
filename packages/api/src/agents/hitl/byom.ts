@@ -593,7 +593,8 @@ export function getCodeApprovalPreservedFields(
   return makesNoCodeApprovalDecision(policies, approvalsEnabled) ? ['codeApprovalMode'] : [];
 }
 
-function exactToolMatcher(toolNames: ReadonlySet<string>): string {
+/** A hook matcher for exactly these tool names, which admission can read back as names. */
+export function exactToolMatcher(toolNames: ReadonlySet<string>): string {
   return `^(?:${Array.from(toolNames, (name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})$`;
 }
 

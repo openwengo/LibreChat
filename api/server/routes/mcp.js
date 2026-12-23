@@ -15,7 +15,7 @@ const {
   createMCPOAuthCallbackHandler,
   createMCPOAuthBindHandler,
   getSafeErrorMetadata,
-  createSafeUser,
+  createMCPStatusRuntimeContext,
   MCPOAuthHandler,
   MCPTokenStorage,
   setOAuthSession,
@@ -562,36 +562,12 @@ router.post('/oauth/cancel/:serverName', requireJwtAuth, async (req, res) => {
   }
 });
 
-function createMCPStatusRuntimeContext(user, mcpConfig, serverNames) {
-  const customUserVarServers = serverNames.filter((serverName) => {
-    const customUserVars = mcpConfig[serverName]?.customUserVars;
-    return (
-      customUserVars && typeof customUserVars === 'object' && Object.keys(customUserVars).length > 0
-    );
-  });
-  let userMCPAuthMapPromise;
-  let mcpAllowlistsPromise;
-  const loadUserMCPAuthMap = () => {
-    if (!customUserVarServers.length) {
-      return Promise.resolve(undefined);
-    }
-    userMCPAuthMapPromise ??= getUserMCPAuthMap({
-      userId: user.id,
-      servers: customUserVarServers,
-      findPluginAuthsByKeys: db.findPluginAuthsByKeys,
-      throwOnError: true,
-    });
-    return userMCPAuthMapPromise;
-  };
-  const loadMCPAllowlists = () => {
-    mcpAllowlistsPromise ??= getMCPServersRegistry().resolveAllowlists({
-      userId: user.id,
-      role: user.role,
-    });
-    return mcpAllowlistsPromise;
-  };
-  return { user: createSafeUser(user), loadUserMCPAuthMap, loadMCPAllowlists };
-}
+/** Built per check, so each status check reads the lookups current at that time. */
+const getStatusRuntimeDeps = () => ({
+  getUserMCPAuthMap,
+  findPluginAuthsByKeys: db.findPluginAuthsByKeys,
+  resolveAllowlists: (ctx) => getMCPServersRegistry().resolveAllowlists(ctx),
+});
 
 router.post(
   '/:serverName/reinitialize',
@@ -635,7 +611,12 @@ router.get('/connection/status', requireJwtAuth, configMiddleware, async (req, r
         appConfig: req.config,
       },
     );
-    const runtimeContext = createMCPStatusRuntimeContext(user, mcpConfig, Object.keys(mcpConfig));
+    const runtimeContext = createMCPStatusRuntimeContext(
+      user,
+      mcpConfig,
+      Object.keys(mcpConfig),
+      getStatusRuntimeDeps(),
+    );
     const connectionStatus = Object.fromEntries(
       await Promise.all(
         Object.entries(mcpConfig).map(async ([serverName, config]) => {
@@ -708,7 +689,12 @@ router.get('/connection/status/:serverName', requireJwtAuth, configMiddleware, a
         .json({ error: `MCP server '${serverName}' not found in configuration` });
     }
 
-    const runtimeContext = createMCPStatusRuntimeContext(user, mcpConfig, [serverName]);
+    const runtimeContext = createMCPStatusRuntimeContext(
+      user,
+      mcpConfig,
+      [serverName],
+      getStatusRuntimeDeps(),
+    );
 
     const { value: serverStatus, generation: authorizationGeneration } =
       await readMCPRecoveryGenerationAround(

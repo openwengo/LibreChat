@@ -423,7 +423,7 @@ describe('Palette', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Show all MCP Servers' }));
       const dialog = await screen.findByRole('dialog');
       expect(dialog).toHaveTextContent('com_ui_mcp_servers');
-      fireEvent.click(screen.getByRole('button', { name: /item6/ }));
+      fireEvent.click(screen.getByRole('switch', { name: /item6/ }));
       expect(servers[6].onSelect).toHaveBeenCalledTimes(1);
     });
 
@@ -466,7 +466,7 @@ describe('Palette', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Show all MCP Servers' }));
       const dialog = await screen.findByRole('dialog');
       const cards = () =>
-        Array.from(dialog.querySelectorAll('li > div > button[aria-pressed]')).map(
+        Array.from(dialog.querySelectorAll('li > div > button[role="switch"]')).map(
           (card) => card.textContent?.match(/item\d/)?.[0],
         );
       expect(cards()).toHaveLength(7);

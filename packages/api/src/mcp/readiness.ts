@@ -1,7 +1,11 @@
+import type { PluginAuthMethods } from '@librechat/data-schemas';
 import type { MCPServerStatus } from 'librechat-data-provider';
+import type { MCPServersRegistry } from './registry/MCPServersRegistry';
 import type { MCPConnection } from './connection';
 import type { ParsedServerConfig } from './types';
+import type { getUserMCPAuthMap } from './auth';
 import { requiresEphemeralUserConnection, hasRuntimeUrlPlaceholders } from './utils';
+import { createSafeUser } from '~/utils/env';
 
 export type StatusConnection = Pick<MCPConnection, 'isStale' | 'getConnectionState' | 'usesOAuth'>;
 
@@ -114,5 +118,58 @@ export function getMCPUnavailableStatus(
     ...(requiresEphemeralUserConnection(config) && { requestScoped: true }),
     connectionState: 'error',
     connectionStateSource: 'unavailable',
+  };
+}
+
+type SafeUserSource = NonNullable<Parameters<typeof createSafeUser>[0]>;
+type MCPAllowlists = Awaited<ReturnType<MCPServersRegistry['resolveAllowlists']>>;
+
+/** What a status or readiness check reads at most once per user, whatever the server count. */
+export interface MCPStatusRuntimeContext {
+  user: ReturnType<typeof createSafeUser>;
+  loadUserMCPAuthMap: () => Promise<Record<string, Record<string, string>> | undefined>;
+  loadMCPAllowlists: () => Promise<MCPAllowlists>;
+}
+
+export interface MCPStatusRuntimeDeps {
+  getUserMCPAuthMap: typeof getUserMCPAuthMap;
+  findPluginAuthsByKeys: PluginAuthMethods['findPluginAuthsByKeys'];
+  resolveAllowlists: MCPServersRegistry['resolveAllowlists'];
+}
+
+/**
+ * Lazy lookups shared by one user's status or readiness checks: the variables of
+ * the servers that declare some, and the allowlists, each read on first use.
+ */
+export function createMCPStatusRuntimeContext(
+  user: SafeUserSource & { id: string; role?: string },
+  mcpConfig: Record<string, Pick<ParsedServerConfig, 'customUserVars'> | undefined>,
+  serverNames: readonly string[],
+  deps: MCPStatusRuntimeDeps,
+): MCPStatusRuntimeContext {
+  const servers = serverNames.filter((name) => {
+    const vars = mcpConfig[name]?.customUserVars;
+    return vars != null && typeof vars === 'object' && Object.keys(vars).length > 0;
+  });
+  let authMap: Promise<Record<string, Record<string, string>>> | undefined;
+  let allowlists: Promise<MCPAllowlists> | undefined;
+  return {
+    user: createSafeUser(user),
+    loadUserMCPAuthMap: () => {
+      if (servers.length === 0) {
+        return Promise.resolve(undefined);
+      }
+      authMap ??= deps.getUserMCPAuthMap({
+        userId: user.id,
+        servers,
+        findPluginAuthsByKeys: deps.findPluginAuthsByKeys,
+        throwOnError: true,
+      });
+      return authMap;
+    },
+    loadMCPAllowlists: () => {
+      allowlists ??= deps.resolveAllowlists({ userId: user.id, role: user.role });
+      return allowlists;
+    },
   };
 }

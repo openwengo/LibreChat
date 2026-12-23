@@ -13,6 +13,7 @@ import useAttachItems from '~/hooks/Input/useAttachItems';
 import { useMCPRefresh } from '~/hooks/MCP/useMCPRefresh';
 import { useBadgeRowContext } from '~/Providers';
 import { isUnifiedUploadMode } from '~/utils';
+import { useLocalize } from '~/hooks';
 import Catalog from './Catalog';
 
 /** The sections `Catalog` lists in full behind their "Show all" button. */
@@ -25,6 +26,7 @@ const NO_PINS: PaletteSources['pins'] = {};
  * permissions and file pickers.
  */
 export function usePaletteSources(input: PaletteSourcesInput): PaletteSources {
+  const localize = useLocalize();
   const context = useBadgeRowContext();
   const mcpManager = context?.mcpServerManager;
   const configDialogOpen = mcpManager?.getConfigDialogProps()?.isOpen === true;
@@ -43,6 +45,19 @@ export function usePaletteSources(input: PaletteSourcesInput): PaletteSources {
     () =>
       setMcpPinned == null ? NO_PINS : { mcp: { pinned: mcpPinned, onPinChange: setMcpPinned } },
     [mcpPinned, setMcpPinned],
+  );
+  const auto = context?.autoServers;
+  const switches = useMemo<PaletteSources['switches']>(
+    () =>
+      auto && {
+        mcp: {
+          label: localize('com_ui_auto'),
+          description: localize('com_ui_mcp_auto_toggle'),
+          on: auto.enabled,
+          onChange: auto.setEnabled,
+        },
+      },
+    [auto, localize],
   );
   const favorites = useToolFavorites();
   const recent = useRecentFiles(
@@ -82,6 +97,7 @@ export function usePaletteSources(input: PaletteSourcesInput): PaletteSources {
     favoriteKeys: favorites.keys,
     toggleFavorite: toggle,
     pins,
+    switches,
     attachEntries: attach.entries,
     fileInputRef: attach.inputRef,
     onFileChange: attach.onFileChange,

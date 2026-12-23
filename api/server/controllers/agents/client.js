@@ -100,6 +100,8 @@ const {
   handleSessionRunFailure,
   resolveAgentBuilderRunApproval,
   resolveAgentBuilderAllowAlwaysPolicy,
+  resolveMCPAutoApproval,
+  markMCPAutoApprovals,
   getPluginHookSource,
   captureAgentCheckpointGeneration,
   isContentFilterError,
@@ -289,7 +291,7 @@ const {
 } = require('~/server/services/Endpoints/agents/linkedInstructions');
 const { resolveConfigServers, getAccessibleMcpServerNames } = require('~/server/services/MCP');
 const { getMCPServerTools } = require('~/server/services/Config');
-const { getAccessibleMCPServers } = require('~/server/services/MCP');
+const { getAccessibleMCPServers, getConnectedMCPServers } = require('~/server/services/MCP');
 const BaseClient = require('~/app/clients/BaseClient');
 const { getMCPManager } = require('~/config');
 const { getToolApprovalStorage } = require('~/server/services/TokenStore');
@@ -300,6 +302,7 @@ const loadAgent = (params) =>
     getAgent: db.getAgentWithVersionCount,
     getMCPServerTools,
     getAccessibleMCPServers,
+    getConnectedMCPServers,
   });
 
 const MEMORY_INPUT_CHARS_PER_TOKEN = 8;
@@ -4305,18 +4308,25 @@ class AgentClient extends BaseClient {
       this.options.agent,
       ...(this.agentConfigs?.values() ?? []),
     ]);
+    const agentsEConfig = appConfig?.endpoints?.[EModelEndpoint.agents];
+    const autoApproval = resolveMCPAutoApproval({
+      policy: agentsEConfig?.toolApproval,
+      agents: reachableAgents,
+    });
+    const asksEachUse = asksEveryUse(this.options.req);
     const interruptPayload =
       interrupt.payload?.type === 'tool_approval'
         ? markToolApprovalAllowAlways(
             markNativeCodeToolApprovalRequests(interrupt.payload, reachableAgents),
             {
-              policy: resolveAgentBuilderAllowAlwaysPolicy(
-                appConfig?.endpoints?.[EModelEndpoint.agents],
-              ),
+              policy: resolveAgentBuilderAllowAlwaysPolicy({
+                ...agentsEConfig,
+                toolApproval: autoApproval.policy,
+              }),
               agents: reachableAgents,
               aliases: getRunMCPToolAliases(run),
               storedTools: resolveRunToolApprovalAllows(
-                appConfig?.endpoints?.[EModelEndpoint.agents]?.toolApproval,
+                autoApproval.policy,
                 this.options.req?.resolvedConversation,
                 this.conversationId,
               ),
@@ -4327,7 +4337,7 @@ class AgentClient extends BaseClient {
                 appConfig,
               },
               pluginHookSource: getPluginHookSource(),
-              asksEveryUse: asksEveryUse(this.options.req),
+              asksEveryUse: (names) => asksEachUse(names) || autoApproval.asksEveryUse(names),
             },
           )
         : interrupt.payload;
@@ -4341,7 +4351,10 @@ class AgentClient extends BaseClient {
         : undefined;
     const toolApprovalBindings = captureRunToolApprovalBindings(run, interruptPayload);
     const pendingAction = buildPendingAction(
-      describeRememberedToolApprovals(interruptPayload, toolApprovalBindings, run),
+      markMCPAutoApprovals(
+        describeRememberedToolApprovals(interruptPayload, toolApprovalBindings, run),
+        autoApproval,
+      ),
       {
         streamId,
         conversationId: this.conversationId,
@@ -4495,8 +4508,17 @@ class AgentClient extends BaseClient {
         collectAttachedCodeApprovalPolicies(topLevelAgents),
         agentsEConfig?.toolApproval?.enabled !== false,
       );
+      const autoApproval = resolveMCPAutoApproval({
+        policy: agentsEConfig?.toolApproval,
+        agents: topLevelAgents,
+      });
+      const toolApprovalAllows = resolveRunToolApprovalAllows(
+        autoApproval.policy,
+        this.options.req?.resolvedConversation,
+        this.conversationId,
+      );
       const effectiveToolApprovalPolicy = resolveToolApprovalPolicy({
-        endpoint: agentsEConfig?.toolApproval,
+        endpoint: autoApproval.policy,
         attachedCodeEnvironment: attachedCodeEnvironmentAgentIds.size > 0,
         ownerApproval: runGrant?.mayAsk === true,
         asks: sessionSendApprovalAsks(
@@ -4526,6 +4548,7 @@ class AgentClient extends BaseClient {
           collectAttachedCodeRoutePolicies(topLevelAgents),
         ),
         ...approvalHooks(runGrant),
+        ...autoApproval.admissionHooks(toolApprovalAllows),
       ];
       const askUserQuestionAdminDisabled = isAskUserQuestionAdminDisabled(appConfig);
       const runCanPause = canAgentGraphPause({
@@ -4539,11 +4562,7 @@ class AgentClient extends BaseClient {
         resolvedProgrammaticHooks: admissionToolApprovalHooks,
         pluginHookSource: getPluginHookSource(),
         askUserQuestionAdminDisabled,
-        toolApprovalAllows: resolveRunToolApprovalAllows(
-          agentsEConfig?.toolApproval,
-          this.options.req?.resolvedConversation,
-          this.conversationId,
-        ),
+        toolApprovalAllows,
       });
       const runUsesCheckpointer = agentRunUsesCheckpointer({
         policy: effectiveToolApprovalPolicy,
@@ -4988,11 +5007,7 @@ class AgentClient extends BaseClient {
           pauseGap: pause.missing,
           toolApprovalStorage: getToolApprovalStorage(),
           resolvedToolApprovalHooks,
-          toolApprovalAllows: resolveRunToolApprovalAllows(
-            agentsEConfig?.toolApproval,
-            this.options.req?.resolvedConversation,
-            this.conversationId,
-          ),
+          toolApprovalAllows,
           toolInputValidationErrors: this.toolInputValidationErrors,
           // Mid-run steering: drain queued user messages at each tool-batch
           // boundary and inject them into graph state. The offset wrapper
@@ -5839,7 +5854,8 @@ class AgentClient extends BaseClient {
         reviewedToolApprovals,
         resolvedToolApprovalHooks,
         toolApprovalAllows: resolveRunToolApprovalAllows(
-          agentsEConfig?.toolApproval,
+          resolveMCPAutoApproval({ policy: agentsEConfig?.toolApproval, agents: graphAgents })
+            .policy,
           this.options.req?.resolvedConversation,
           this.conversationId,
         ),

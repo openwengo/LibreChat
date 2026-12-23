@@ -1483,6 +1483,72 @@ describe('AgentClient - interrupt discovery persistence', () => {
     ).toEqual([undefined, true]);
   });
 
+  it('says on the card which tools of an `mcpAuto` chat one approval answers for', async () => {
+    const { bindToolEffect } = require('@librechat/api');
+    const streamId = 'conversation-mcp-auto';
+    const job = await GenerationJobManager.createJob(streamId, 'user-123', streamId);
+    const names = ['delete_file_mcp_drive', 'send_message_mcp_chat'];
+    const agentId = 'openAI__gpt-4';
+    const client = new AgentClient({
+      req: {
+        user: { id: 'user-123' },
+        body: { endpoint: EModelEndpoint.openAI },
+        config: {
+          endpoints: {
+            [EModelEndpoint.agents]: {
+              toolApproval: { mcpAuto: { destructive: 'chat', ask: ['mcp:chat:send_*'] } },
+            },
+          },
+        },
+      },
+      res: {},
+      agent: {
+        id: agentId,
+        mcp_auto: true,
+        endpoint: EModelEndpoint.openAI,
+        provider: EModelEndpoint.openAI,
+        model_parameters: { model: 'gpt-4' },
+        toolDefinitions: names.map((name) => bindToolEffect({ name }, 'destructive')),
+      },
+      contentParts: [],
+      collectedUsage: [],
+      artifactPromises: [],
+    });
+    client.conversationId = streamId;
+    client.responseMessageId = 'response-mcp-auto';
+    client.jobCreatedAt = job.createdAt;
+
+    await client.handleRunInterrupt(
+      {
+        getInterrupt: () => ({
+          interruptId: 'mcp-auto-interrupt',
+          threadId: streamId,
+          payload: {
+            type: 'tool_approval',
+            action_requests: names.map((name, i) => ({
+              name,
+              arguments: {},
+              tool_call_id: `tc${i}`,
+            })),
+            review_configs: names.map((name, i) => ({
+              action_name: name,
+              tool_call_id: `tc${i}`,
+              allowed_decisions: ['approve', 'reject'],
+            })),
+          },
+        }),
+        getDiscoveredTools: () => [],
+        getRunMessages: () => [],
+      },
+      streamId,
+    );
+
+    const paused = await GenerationJobManager.getJob(streamId);
+    const configs = paused?.metadata.pendingAction.payload.review_configs;
+    expect(configs.map((config) => config.remember_scope)).toEqual(['chat', undefined]);
+    expect(configs.map((config) => config.allow_always)).toEqual([undefined, undefined]);
+  });
+
   it('makes the run context meta durable when the run pauses', async () => {
     const streamId = 'conversation-context-meta-pause';
     const job = await GenerationJobManager.createJob(streamId, 'user-123', streamId);

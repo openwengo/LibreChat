@@ -14,6 +14,7 @@ import type {
 import { ChatTransportContext, defaultChatTransport } from '~/Providers/ChatTransportContext';
 import { ChatSettingsContext } from '~/Providers/ChatSettingsContext';
 import { resolveClientLocales } from '~/hooks/useLocalizedConfig';
+import { useSubmittedToggles } from '~/hooks/MCP/useAutoServers';
 import { duringRunActionAtom } from '~/store/duringRun';
 import { useGetStartupConfig } from '~/data-provider';
 import store, { useGetEphemeralAgent } from '~/store';
@@ -57,10 +58,15 @@ export default function ChatSettingsProvider({ children }: { children: ReactNode
   const rawLang = useRecoilValue(store.lang);
   const lang = useMemo(() => resolveClientLocales(rawLang), [rawLang]);
   const [isTemporary, setIsTemporary] = useRecoilState<boolean>(store.isTemporary);
-  const getEphemeralAgent = useGetEphemeralAgent();
+  const getToggles = useGetEphemeralAgent();
   const addedConversation = useRecoilValue(store.conversationByKeySelector(1));
   const { data: startupConfig, isFetched: startupConfigLoaded } = useGetStartupConfig();
   const { user, token, isAuthenticated } = useAuthContext();
+  const offersAuto = useMemo(
+    () => startupConfig?.modelSpecs?.list?.some((spec) => Boolean(spec.mcpAuto)) === true,
+    [startupConfig],
+  );
+  const getEphemeralAgent = useSubmittedToggles(getToggles, offersAuto);
 
   const config = useMemo<ChatConfig>(() => {
     const ui = startupConfig?.interface;

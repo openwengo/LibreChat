@@ -324,6 +324,32 @@ describe('ComposerPalette', () => {
       ).not.toBeInTheDocument();
     });
 
+    it('draws a section mode on its header, kept while every row of it is a favorite', () => {
+      const onChange = jest.fn();
+      const server = entry({ key: 'mcp:github', label: 'Github', section: 'mcp' });
+      renderPalette(
+        { canAttach: false, entries: [server] },
+        hostWith({
+          ...sources,
+          favorites: true,
+          favoriteKeys: new Set(['mcp:github']),
+          switches: {
+            mcp: { label: 'Auto', description: 'Auto: use every server', on: true, onChange },
+          },
+        }),
+      );
+
+      const header = screen.getByRole('columnheader', { name: 'com_ui_composer_mcp' });
+      const mode = screen.getByRole('switch', { name: 'Auto: use every server' });
+      expect(mode.closest('[role="row"]')).toBe(header.closest('[role="row"]'));
+      expect(mode).toBeChecked();
+      fireEvent.click(mode);
+      expect(onChange).toHaveBeenCalledWith(false);
+      fireEvent.click(screen.getByText('Auto'));
+      expect(onChange).toHaveBeenCalledTimes(2);
+      expect(server.onSelect).not.toHaveBeenCalled();
+    });
+
     it('draws no section header for a section the host does not pin once its rows are favorites', () => {
       renderPalette(
         {

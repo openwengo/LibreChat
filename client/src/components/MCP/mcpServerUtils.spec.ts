@@ -5,6 +5,7 @@ import {
   getStatusColor,
   getMCPStatusLabelKey,
   isMCPServerReadyForAgent,
+  isMCPServerAutomatic,
   isTextTruncated,
   shouldShowActionButton,
 } from './mcpServerUtils';
@@ -226,5 +227,34 @@ describe('isTextTruncated', () => {
     expect(
       isTextTruncated(box({ scrollWidth: 0, clientWidth: 0, scrollHeight: 0, clientHeight: 0 })),
     ).toBe(false);
+  });
+});
+
+describe('isMCPServerAutomatic', () => {
+  const oauth = { requiresOAuth: true };
+  const vars = { customUserVars: { API_KEY: { title: 'Key', description: 'Your key' } } };
+
+  it('takes a usable server the spec considers', () => {
+    expect(isMCPServerAutomatic(true, 'gmail', oauth, true)).toBe(true);
+    expect(isMCPServerAutomatic(['gmail'], 'gmail', oauth, true)).toBe(true);
+  });
+
+  it('takes a server that neither signs in nor takes variables, even before it connects', () => {
+    expect(isMCPServerAutomatic(true, 'weather', {}, false)).toBe(true);
+    expect(isMCPServerAutomatic(true, 'weather', { requiresOAuth: false, oauth: {} }, false)).toBe(
+      true,
+    );
+  });
+
+  it('leaves a server that still needs the user', () => {
+    expect(isMCPServerAutomatic(true, 'gmail', oauth, false)).toBe(false);
+    expect(isMCPServerAutomatic(true, 'gmail', { oauth: {} }, false)).toBe(false);
+    expect(isMCPServerAutomatic(true, 'crm', vars, false)).toBe(false);
+  });
+
+  it('leaves a server the spec does not consider', () => {
+    expect(isMCPServerAutomatic(undefined, 'gmail', oauth, true)).toBe(false);
+    expect(isMCPServerAutomatic(false, 'gmail', oauth, true)).toBe(false);
+    expect(isMCPServerAutomatic(['drive'], 'gmail', oauth, true)).toBe(false);
   });
 });

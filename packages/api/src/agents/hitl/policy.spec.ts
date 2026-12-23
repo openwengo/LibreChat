@@ -4,6 +4,7 @@ import type { Agents, TToolApprovalPolicy } from 'librechat-data-provider';
 import {
   resolveToolApprovalPolicy,
   isHITLEnabled,
+  mayEndpointAskApproval,
   healToolApprovalPolicy,
   mapToolApprovalPolicy,
   buildPendingAction,
@@ -205,6 +206,16 @@ describe('resolveToolApprovalPolicy', () => {
     // Until merge lands, the result must still be exactly the endpoint policy so
     // enabling the seam can't change runtime behaviour.
     expect(resolved).toBe(endpoint);
+  });
+});
+
+describe('mayEndpointAskApproval', () => {
+  it('counts the confirmations of an `mcpAuto` spec, unless approval is switched off', () => {
+    expect(mayEndpointAskApproval(undefined)).toBe(false);
+    expect(mayEndpointAskApproval({ mode: 'default' })).toBe(false);
+    expect(mayEndpointAskApproval({ enabled: true })).toBe(true);
+    expect(mayEndpointAskApproval({ mcpAuto: { destructive: 'chat' } })).toBe(true);
+    expect(mayEndpointAskApproval({ enabled: false, mcpAuto: {} })).toBe(false);
   });
 });
 

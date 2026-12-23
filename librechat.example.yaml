@@ -1543,6 +1543,18 @@ endpoints:
   #     ask: ["mcp:*:*"]
   #     reason: "Review {tool} before it runs."
   #     allowAlways: false # Offer "Always allow" to stop prompting for a tool for the rest of a conversation
+  #     # (optional) Confirmations for chats under a model spec with `mcpAuto`, whose servers come
+  #     # in without the user picking them. Works without `enabled: true`: every other chat and
+  #     # every saved agent then run as if approval were off. `enabled: false` turns it off too.
+  #     # Tools are told apart by the hints their server publishes (readOnlyHint,
+  #     # destructiveHint). One without hints counts as destructive, and so does every tool of a
+  #     # server a user added unless it is listed under `allow`. A tool whose server sets
+  #     # `anthropic/requiresUserInteraction: true` in its `_meta`, as for Claude Code, asks
+  #     # before every call.
+  #     mcpAuto:
+  #       destructive: chat # chat (once per tool in a conversation), ask (every call), or allow (default)
+  #       ask: ["mcp:google-workspace:send_*", "mcp:*:delete_*"] # Before every call, whatever the hints say
+  #       allow: ["mcp:google-workspace:modify_gmail_message_labels"] # Never; `ask` wins over it
   #   # (optional) Persist Agent runs paused for approval or Ask User. MongoDB is the durable default.
   #   checkpointer:
   #     type: mongo # mongo (default) or memory (single-process development only)

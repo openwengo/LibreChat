@@ -124,6 +124,10 @@ export type TEndpointOption = Pick<
 
 export type TEphemeralAgent = {
   mcp?: string[];
+  /** `false` turns off the spec's `mcpAuto` for this user; anything else leaves it on. */
+  mcp_auto?: boolean;
+  /** Servers the user keeps out of the spec's `mcpAuto`. One in `mcp` is used all the same. */
+  mcp_excluded?: string[];
   web_search?: boolean;
   file_search?: boolean;
   execute_code?: boolean;

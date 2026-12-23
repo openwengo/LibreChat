@@ -1,7 +1,7 @@
 import { atom } from 'jotai';
 import { atomFamily, atomWithStorage } from 'jotai/utils';
 import { Constants, LocalStorageKeys } from 'librechat-data-provider';
-import { createTabIsolatedStorage } from './jotai-utils';
+import { createStorageAtom, createTabIsolatedStorage } from './jotai-utils';
 
 /**
  * Tab-isolated storage for MCP values — prevents cross-tab sync so that
@@ -29,6 +29,14 @@ export const mcpValuesAtomFamily = atomFamily((conversationId: string | null) =>
 export const mcpPinnedAtom = atomWithStorage<boolean>(LocalStorageKeys.PIN_MCP_, false, undefined, {
   getOnInit: true,
 });
+
+/**
+ * The user's say over a spec's `mcpAuto`: whether it is on, and the servers kept
+ * out of it. A preference rather than a selection, so both hold across
+ * conversations and tabs, unlike the per-conversation picks above.
+ */
+export const mcpAutoAtom = createStorageAtom<boolean>(LocalStorageKeys.MCP_AUTO, true);
+export const mcpExcludedAtom = createStorageAtom<string[]>(LocalStorageKeys.MCP_EXCLUDED, []);
 
 /**
  * Server initialization state - shared globally so chat dropdown and settings panel

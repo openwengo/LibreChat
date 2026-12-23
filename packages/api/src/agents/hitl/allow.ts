@@ -277,8 +277,9 @@ function readPendingActionAliases(value: unknown): MCPToolAlias[] {
 }
 
 /**
- * Tool names the user approved with `scope: 'session'` in a validated resume batch.
- * Eligibility is re-checked against the live policy, so a pause created before an
+ * Tool names the user approved with `scope: 'session'` in a validated resume batch, and
+ * those whose card said that approving is what remembers them, where `approvalRemembers`
+ * still holds. Eligibility is re-checked against the live policy, so a pause created before an
  * admin tightened the config cannot store a now-ineligible name.
  */
 export function collectToolApprovalAllows(
@@ -286,6 +287,7 @@ export function collectToolApprovalAllows(
   resolutions: readonly Agents.ToolApprovalResolution[],
   policy: TToolApprovalPolicy | undefined,
   aliases: readonly MCPToolAlias[] = [],
+  approvalRemembers?: (toolName: string) => boolean,
 ): string[] {
   if (!isToolAllowAlwaysEnabled(policy)) {
     return [];
@@ -298,16 +300,29 @@ export function collectToolApprovalAllows(
       .filter((config) => config.allow_always === true)
       .map((config) => config.tool_call_id),
   );
+  const described = new Set(
+    payload.review_configs
+      .filter((config) => config.remember_scope === 'chat')
+      .map((config) => config.tool_call_id),
+  );
+  /** Approving one call and refusing another of the same tool is no answer for later ones. */
+  const refused = new Set(
+    resolutions
+      .filter(({ decision }) => decision !== 'approve')
+      .map(({ tool_call_id }) => nameByToolCallId.get(tool_call_id)),
+  );
   const names = new Set<string>();
-  for (const resolution of resolutions) {
-    if (
-      resolution.decision !== 'approve' ||
-      resolution.scope !== 'session' ||
-      !offered.has(resolution.tool_call_id)
-    ) {
+  for (const { decision, scope, tool_call_id } of resolutions) {
+    const name = nameByToolCallId.get(tool_call_id);
+    const chosen = scope === 'session' && offered.has(tool_call_id);
+    const implied =
+      name != null &&
+      !refused.has(name) &&
+      described.has(tool_call_id) &&
+      approvalRemembers?.(name) === true;
+    if (decision !== 'approve' || (!chosen && !implied)) {
       continue;
     }
-    const name = nameByToolCallId.get(resolution.tool_call_id);
     if (isToolAllowAlwaysGroupEligible(policy, name, aliases)) {
       names.add(name);
     }
@@ -388,6 +403,9 @@ export interface RecordToolApprovalAllowsInput {
   pluginHookSource?: PluginHookSource;
   /** As on the offer: something beyond the policy asks about the tool on every use. */
   asksEveryUse?: (toolNames: readonly string[]) => boolean;
+  /** Whether approving this tool remembers it without the "Always allow" choice; see
+   *  `MCPAutoApproval.remembers`. */
+  approvalRemembers?: (toolName: string) => boolean;
   /** Request-scoped conversation reused by the resumed run's initialization. */
   request: {
     resolvedConversation?: { conversationId?: string; toolApprovalAllows?: unknown } | null;
@@ -418,6 +436,7 @@ export async function recordToolApprovalAllows({
   hookContext = {},
   pluginHookSource,
   asksEveryUse,
+  approvalRemembers,
   request,
   addConvoToolApprovalAllows,
 }: RecordToolApprovalAllowsInput): Promise<string[]> {
@@ -435,6 +454,7 @@ export async function recordToolApprovalAllows({
     resolutions as Agents.ToolApprovalResolution[],
     buildEffectiveToolApprovalPolicy(policy, aliases),
     aliases,
+    approvalRemembers,
   );
   const toolNames = eligible.filter((name) => {
     const spellings = getEquivalentToolNames(name, aliases);

@@ -194,6 +194,7 @@ import { createSafeUser, createSafeAgent } from '~/utils/env';
 import { shareDeferredDefinitions } from '~/agents/deferral';
 import { buildToolApprovalHooks } from '~/agents/hitl/hooks';
 import { getAgentCheckpointer } from '~/agents/checkpointer';
+import { resolveMCPAutoApproval } from '~/agents/hitl/auto';
 import { getPluginHookSource } from '~/agents/hooks/source';
 import { getOpenAIConfig } from '~/endpoints/openai/config';
 import { createStepBudgetHook } from '~/agents/stepBudget';
@@ -3719,8 +3720,12 @@ export async function createRun({
    */
   // Resolve the effective policy through the single seam so BYOM defaults and
   // future persisted per-agent / per-skill sources do not leak into this call site.
+  const autoApproval = resolveMCPAutoApproval({
+    policy: agentsEndpointConfig?.toolApproval,
+    agents,
+  });
   const toolApprovalPolicy = resolveToolApprovalPolicy({
-    endpoint: agentsEndpointConfig?.toolApproval,
+    endpoint: autoApproval.policy,
     attachedCodeEnvironment: attachedCodeEnvironmentAgentIds.size > 0,
     ownerApproval: grantExecution?.mayAsk === true,
     asks: sessionSendApprovalAsks(builderApproval.asks, ...sessionTools.map(({ entry }) => entry)),
@@ -3783,6 +3788,7 @@ export async function createRun({
           appConfig,
         })),
       ...(attachedHook ? [{ hook: attachedHook }] : []),
+      ...autoApproval.hooks(toolApprovalAllows),
     ],
     nativeEditFileAgentIds,
     sessionTools.length > 0

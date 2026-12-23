@@ -1,6 +1,6 @@
 import { memo, useState } from 'react';
-import { TooltipAnchor, VerifiedIcon } from '@librechat/client';
 import { Check, Globe, Info, Settings, Star, User } from 'lucide-react';
+import { SwitchMark, TooltipAnchor, VerifiedIcon } from '@librechat/client';
 import type { TranslationKeys } from '~/hooks/useLocalize';
 import type { AgentItem, ItemStatus } from './items/types';
 import { hasConfigurableSettings } from './items/configurable';
@@ -18,6 +18,8 @@ interface ToolCardProps {
   /** A live state, such as an MCP server's connection, shown in place of the
    *  kind label, which is redundant wherever every card shares one kind. */
   status?: ItemStatus;
+  /** The card turns the item on and off, rather than adding it to a selection. */
+  asSwitch?: boolean;
 }
 
 function useDisplayStrings(item: AgentItem): { name: string; description: string } {
@@ -90,6 +92,7 @@ function ToolCardImpl({
   isFavorited = false,
   onToggleFavorite,
   status,
+  asSwitch = false,
 }: ToolCardProps) {
   const localize = useLocalize();
   const { name, description } = useDisplayStrings(item);
@@ -124,7 +127,9 @@ function ToolCardImpl({
       <button
         type="button"
         onClick={() => onToggle(item)}
-        aria-pressed={selected}
+        {...(asSwitch
+          ? { role: 'switch', 'aria-checked': selected }
+          : { 'aria-pressed': selected })}
         className={cn(
           'touch:pb-9 flex h-full w-full cursor-pointer flex-col gap-2 rounded-2xl p-4 text-start',
           'focus-visible:ring-ring-primary focus:outline-hidden focus-visible:ring-2',
@@ -145,7 +150,8 @@ function ToolCardImpl({
                   </span>
                 )}
               </p>
-              {selected && (
+              {asSwitch && <SwitchMark size="sm" checked={selected} className="mt-0.5" />}
+              {!asSwitch && selected && (
                 <span
                   className="bg-status-success-strong text-text-on-status flex size-5 shrink-0 items-center justify-center rounded-full"
                   aria-hidden="true"

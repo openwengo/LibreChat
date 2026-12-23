@@ -24,6 +24,7 @@ jest.mock('~/server/services/Config', () => ({
   getCachedTools: jest.fn(),
   getMCPServerTools: jest.fn(),
   cacheMCPServerTools: jest.fn(),
+  getMCPToolsCacheGeneration: jest.fn(),
   loadCustomConfig: jest.fn(),
 }));
 
@@ -405,6 +406,97 @@ describe('createMCPTool', () => {
     expect(toolInstance).toBeDefined();
     expect(reinitMCPServer).toHaveBeenCalledWith(
       expect.objectContaining({ serverName: rawServerName, recoveryPolicy }),
+    );
+  });
+});
+
+describe('getConnectedMCPServers', () => {
+  const { getConnectedMCPServers } = require('../MCP');
+  const { getMCPServerTools, getMCPToolsCacheGeneration } = require('~/server/services/Config');
+  const api = require('@librechat/api');
+
+  const oauth = {
+    type: 'streamable-http',
+    url: 'https://mcp.example.com/mcp',
+    requiresOAuth: true,
+  };
+  const withVars = {
+    type: 'streamable-http',
+    url: 'https://vars.example.com/mcp',
+    customUserVars: { API_KEY: { title: 'API key', description: 'Your key' } },
+  };
+  let stored;
+
+  beforeEach(() => {
+    mockRegistry.resolveAllowlists = jest.fn().mockResolvedValue({
+      allowedDomains: null,
+      allowedAddresses: null,
+      useSSRFProtection: true,
+    });
+    api.isMCPDomainAllowed.mockResolvedValue(true);
+    api.getUserMCPAuthMap.mockResolvedValue({});
+    getMCPServerTools.mockResolvedValue(null);
+    getMCPToolsCacheGeneration.mockResolvedValue('gen-1');
+    stored = jest.spyOn(api.MCPTokenStorage, 'hasStoredAuthorization');
+  });
+
+  afterEach(() => {
+    stored.mockRestore();
+  });
+
+  it('adds an OAuth server whose sign-in is stored, reading it through the token store', async () => {
+    stored.mockResolvedValue(true);
+    const user = { id: 'connected-user-1', role: 'USER' };
+
+    await expect(
+      getConnectedMCPServers({ user, selection: true, accessible: { gmail: oauth } }),
+    ).resolves.toEqual(['gmail']);
+    expect(stored).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'connected-user-1', serverName: 'gmail' }),
+    );
+  });
+
+  it('adds a server signed in during the conversation, on the next turn', async () => {
+    stored.mockResolvedValue(false);
+    const user = { id: 'connected-user-4' };
+    const query = { user, selection: true, accessible: { gmail: oauth } };
+
+    await expect(getConnectedMCPServers(query)).resolves.toEqual([]);
+    /** The sign-in stores the tokens and publishes a new generation. */
+    stored.mockResolvedValue(true);
+    getMCPToolsCacheGeneration.mockResolvedValue('gen-2');
+    await expect(getConnectedMCPServers(query)).resolves.toEqual(['gmail']);
+    expect(getMCPToolsCacheGeneration).toHaveBeenCalledWith({
+      userId: 'connected-user-4',
+      serverName: 'gmail',
+    });
+  });
+
+  it('adds a server with a cached catalog without reading the token store', async () => {
+    getMCPServerTools.mockResolvedValue({ search_mcp_drive: {} });
+    const user = { id: 'connected-user-2' };
+
+    await expect(
+      getConnectedMCPServers({ user, selection: true, accessible: { drive: oauth } }),
+    ).resolves.toEqual(['drive']);
+    expect(getMCPServerTools).toHaveBeenCalledWith('connected-user-2', 'drive');
+    expect(stored).not.toHaveBeenCalled();
+  });
+
+  it('adds a server whose variables the user filled in, and reads them once', async () => {
+    api.getUserMCPAuthMap.mockResolvedValue({ 'mcp_crm-a': { API_KEY: 'k' } });
+    const user = { id: 'connected-user-3' };
+
+    await expect(
+      getConnectedMCPServers({
+        user,
+        selection: true,
+        accessible: { 'crm-a': withVars, 'crm-b': withVars },
+      }),
+    ).resolves.toEqual(['crm-a']);
+    expect(api.getUserMCPAuthMap).toHaveBeenCalledTimes(1);
+    expect(api.getUserMCPAuthMap).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'connected-user-3', servers: ['crm-a', 'crm-b'] }),
     );
   });
 });

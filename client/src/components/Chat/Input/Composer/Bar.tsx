@@ -70,9 +70,13 @@ export function chipMenuModes(modes?: PaletteMode[]) {
   return modes?.filter((mode) => mode.icon == null) ?? [];
 }
 
-/** Projects palette state into the persistent quick controls in one pass. */
+/** Projects palette state into the persistent quick controls in one pass. Servers `mcpAuto`
+ *  brings in share the MCP Servers chip: one each would bury the tools the user picked. */
 export function projectBarEntries(entries: PaletteEntry[]): PaletteEntry[] {
-  return entries.filter((entry) => entry.section !== 'skill' && (entry.active || entry.pinned));
+  return entries.filter(
+    (entry) =>
+      entry.section !== 'skill' && entry.automatic !== true && (entry.active || entry.pinned),
+  );
 }
 
 interface RoundButtonProps {
@@ -294,9 +298,14 @@ function Bar({
      Built-in tool pins remain visible while off. */
   const [serversOpen, setServersOpen] = useState(false);
   const serversTriggerRef = useRef<HTMLButtonElement>(null);
-  const openServers = useCallback(() => setServersOpen(true), []);
+  const messageRef = useRef<HTMLElement | null>(null);
+  const openServers = useCallback(() => {
+    messageRef.current =
+      anchorRef.current?.querySelector<HTMLElement>('[data-testid="text-input"]') ?? null;
+    setServersOpen(true);
+  }, [anchorRef]);
   const closeServers = useCallback(() => setServersOpen(false), []);
-  const serversEntry = useServersEntry(entries, openServers);
+  const serversEntry = useServersEntry(entries, serversOpen, openServers);
   /* Closed with the chip, so a chip that comes back does not reopen the list. */
   if (serversEntry == null && serversOpen) {
     setServersOpen(false);
@@ -564,7 +573,10 @@ function Bar({
           open={serversOpen}
           onClose={closeServers}
           entries={entries}
-          returnFocusRef={serversTriggerRef}
+          /* A chip that only the open dialog keeps on the bar leaves with it. */
+          returnFocusRef={
+            serversEntry.active || serversEntry.pinned ? serversTriggerRef : messageRef
+          }
         />
       )}
       {mcpConfigProps && (

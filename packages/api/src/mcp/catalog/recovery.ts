@@ -4,8 +4,13 @@ import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { IUser } from '@librechat/data-schemas';
 import type { LCAvailableTools, ParsedServerConfig, ToolDiscoveryOptions } from '../types';
 import type { MCPClientCapabilityProfile } from '../capabilities';
+import {
+  isUserSourced,
+  hasCustomUserVars,
+  waitUntilDeadline,
+  getMissingCustomUserVars,
+} from '../utils';
 import { MCP_APPS_CAPABILITY_PROFILE, STANDARD_MCP_CAPABILITY_PROFILE } from '../capabilities';
-import { hasCustomUserVars, waitUntilDeadline, getMissingCustomUserVars } from '../utils';
 import { usesDirectOpenIDBearerRecovery } from '../openid';
 import { getServerCustomUserVars } from '../auth';
 import { mcpConfig } from '../mcpConfig';
@@ -54,7 +59,12 @@ export interface MCPServerCatalogRecoveryDeps {
     oauthRequired?: boolean;
     authenticationKind?: 'oauth' | 'obo' | 'server';
   }>;
-  formatServerTools: (serverName: string, tools: Tool[]) => LCAvailableTools;
+  formatServerTools: (
+    serverName: string,
+    tools: Tool[],
+    toolFilter?: undefined,
+    trusted?: boolean,
+  ) => LCAvailableTools;
   recoveryTracker?: MCPServerCatalogRecoveryTracker;
   getRecoveryGeneration?: MCPRecoveryGenerationReader;
   /** Fences a credential refresh performed during discovery; recovery observes what it publishes. */
@@ -739,7 +749,10 @@ async function discoverCandidate(
       return { serverName, tools: null, ...(!signal?.aborted && { state: 'backoff' as const }) };
     }
     const result = discovery.value;
-    const tools = result.tools == null ? null : deps.formatServerTools(serverName, result.tools);
+    const tools =
+      result.tools == null
+        ? null
+        : deps.formatServerTools(serverName, result.tools, undefined, !isUserSourced(serverConfig));
     if (signal?.aborted) {
       return { serverName, tools: null };
     }

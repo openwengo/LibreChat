@@ -19,9 +19,11 @@ import {
 import type { Agent, TModelSpec, TConversation, TEphemeralAgent } from 'librechat-data-provider';
 import type { AppConfig } from '@librechat/data-schemas';
 import type { MCPClientCapabilityProfile } from '~/mcp/capabilities';
+import type { ConnectedServerResolver } from '~/mcp/connected';
 import type { ModelSpecParsedBody } from '~/modelSpecs';
 import type { ParsedServerConfig } from '~/mcp/types';
 import {
+  resolveAutoSelection,
   resolveEphemeralTools,
   withRequestedMCPSelection,
   resolveEphemeralMCPServers,
@@ -94,6 +96,8 @@ export interface LoadAddedAgentDeps {
     userId: string,
     role?: string,
   ) => Promise<Record<string, ParsedServerConfig>>;
+  /** Resolves a spec's `mcpAuto`. Omitted, `mcpAuto` adds no server. */
+  getConnectedMCPServers?: ConnectedServerResolver;
 }
 
 interface LoadAddedAgentParams {
@@ -352,6 +356,9 @@ export async function loadAddedAgent(
     };
     applyModelSpecSkills(result, modelSpec, ephemeralAgent?.skills);
     applyModelSpecSubagents(result, modelSpec);
+    if (resolveAutoSelection(modelSpec?.mcpAuto, ephemeralAgent) != null) {
+      result.mcp_auto = true;
+    }
     const mirroredArtifacts = normalizeArtifactMode(
       resolveSpecArtifacts(ephemeralAgent?.artifacts, modelSpec?.artifacts),
     );
@@ -370,9 +377,13 @@ export async function loadAddedAgent(
     await resolveEphemeralMCPServers({
       selected: ephemeralAgent?.mcp,
       specServers: modelSpec?.mcpServers,
+      auto: modelSpec?.mcpAuto,
+      toggles: ephemeralAgent,
+      user: req.user,
       userId,
       role: req.user?.role,
       getAccessibleMCPServers: deps.getAccessibleMCPServers,
+      getConnectedMCPServers: deps.getConnectedMCPServers,
     }),
   );
 
@@ -439,6 +450,9 @@ export async function loadAddedAgent(
   }
   applyModelSpecSubagents(result, modelSpec);
   applyModelSpecSkills(result, modelSpec, ephemeralAgent?.skills);
+  if (resolveAutoSelection(modelSpec?.mcpAuto, ephemeralAgent) != null) {
+    result.mcp_auto = true;
+  }
 
   const toggleToolOptions = synthesizeToggleToolOptions({ ephemeralAgent, modelSpec });
   if (toggleToolOptions) {

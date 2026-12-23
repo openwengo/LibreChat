@@ -1235,6 +1235,9 @@ export type Agent = {
   skill_authoring_enabled?: boolean;
   /** Explicit catalog exposure while skills are enabled. Missing preserves legacy semantics. */
   skills_scope?: SkillsScope;
+  /** Set by the server on the agent it builds for a chat under a spec with `mcpAuto`, unless
+   *  the user has it off: its MCP servers came in without being picked. Never stored. */
+  mcp_auto?: boolean;
   /** Subagent spawning configuration — isolated-context child agents. */
   subagents?: AgentSubagentsConfig;
   /** Memory partition: `agent` isolates memories per (user, agent); default shared pool */

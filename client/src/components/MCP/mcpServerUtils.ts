@@ -1,4 +1,4 @@
-import type { MCPServerStatus } from 'librechat-data-provider';
+import type { MCPOptions, MCPServerStatus, TModelSpec } from 'librechat-data-provider';
 import type { MCPServerDefinition } from '~/hooks/MCP/useMCPServerManager';
 import type { MCPServerStatusIconProps } from './MCPServerStatusIcon';
 import type { MCPConnectionView } from '~/hooks/MCP/connection';
@@ -233,4 +233,28 @@ export function shouldShowActionButton(statusIconProps?: MCPServerStatusIconProp
 /** True when clipped text overflows its box either horizontally (`truncate`) or vertically (`line-clamp-*`). */
 export function isTextTruncated(element: HTMLElement): boolean {
   return element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight;
+}
+
+/**
+ * Whether a model spec's `mcpAuto` brings the server into the turn by itself:
+ * the spec considers it, and it needs nothing more from the user. Mirrors the
+ * server's rule with what the client knows: a usable connection, or a server
+ * that neither signs in nor takes variables.
+ */
+export function isMCPServerAutomatic(
+  mcpAuto: TModelSpec['mcpAuto'],
+  serverName: string,
+  config: Pick<MCPOptions, 'requiresOAuth' | 'oauth' | 'customUserVars'>,
+  canUse: boolean,
+): boolean {
+  const considered = mcpAuto === true || (Array.isArray(mcpAuto) && mcpAuto.includes(serverName));
+  if (!considered) {
+    return false;
+  }
+  if (canUse) {
+    return true;
+  }
+  const signsIn =
+    config.requiresOAuth !== false && (config.requiresOAuth === true || config.oauth != null);
+  return !signsIn && Object.keys(config.customUserVars ?? {}).length === 0;
 }

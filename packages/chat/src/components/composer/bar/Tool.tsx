@@ -9,6 +9,9 @@ export interface ToolProps {
   /** Whether the tool is on for the next message. Left out for a launcher, a chip that
    *  opens something instead of switching a tool, which keeps the resting outline. */
   pressed?: boolean;
+  /** Draws a launcher as on, for one that stands for tools the next message uses. It keeps the
+   *  launcher's semantics: a click still opens, so nothing is announced as pressed. */
+  lit?: boolean;
   /** What a click does, shown on hover and focus: "Turn on Web Search". */
   hint: string;
   onClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
@@ -30,6 +33,7 @@ function Tool({
   label,
   icon,
   pressed,
+  lit = false,
   hint,
   onClick,
   addon,
@@ -57,6 +61,7 @@ function Tool({
             aria-pressed={pressed}
             aria-haspopup={haspopup}
             data-split={addon != null ? '' : undefined}
+            data-lit={lit ? '' : undefined}
             onClick={onClick}
             className="min-w-0"
           >
@@ -64,7 +69,7 @@ function Tool({
               <span className="relative flex shrink-0 items-center" aria-hidden="true">
                 {icon}
                 {/* On is also a check on the icon, so the state does not rest on colour alone. */}
-                {pressed === true && (
+                {(pressed === true || lit) && (
                   <Check
                     strokeWidth={4}
                     className="bg-surface-primary text-accent-primary-hover absolute -end-1 -bottom-1 size-2.5 rounded-full p-px"

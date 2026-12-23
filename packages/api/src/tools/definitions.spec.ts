@@ -14,8 +14,8 @@ import type {
 } from './definitions';
 import { loadToolDefinitions, orderMCPServerNames } from './definitions';
 import { toolkitExpansion, toolkitParent } from './toolkits/mapping';
+import { getToolEffect, getToolApprovalIdentity } from './approval';
 import * as registryDefinitions from './registry/definitions';
-import { getToolApprovalIdentity } from './approval';
 import { formatMCPServerTools } from '~/mcp/tools';
 import { getToolApprovalName } from './approval';
 
@@ -636,6 +636,32 @@ describe('definitions.ts', () => {
           unloaded: [],
         });
       });
+
+      it.each([['run_query_mcp_warehouse'], ['sys__all__sys_mcp_warehouse']])(
+        "keeps what the server says %s does, out of the provider's sight",
+        async (selected) => {
+          const name = 'run_query_mcp_warehouse';
+          mockGetOrFetchMCPServerTools.mockResolvedValue({
+            [name]: {
+              function: { name, description: 'Run', parameters: { type: 'object' } },
+              effect: 'destructive',
+            },
+          });
+
+          const result = await loadToolDefinitions(
+            { userId: 'user-123', agentId: 'agent-123', tools: [selected] },
+            {
+              getOrFetchMCPServerTools: mockGetOrFetchMCPServerTools,
+              isBuiltInTool: mockIsBuiltInTool,
+            },
+          );
+
+          const [definition] = result.toolDefinitions;
+          expect(getToolEffect(definition)).toBe('destructive');
+          expect(getToolEffect(result.toolRegistry.get(name) ?? {})).toBe('destructive');
+          expect(JSON.stringify(definition)).not.toContain('destructive');
+        },
+      );
 
       it('refreshes a non-empty server catalog once when the selected tool is missing', async () => {
         const selectedTool = 'run_query_mcp_warehouse';

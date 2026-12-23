@@ -21,9 +21,11 @@ jest.mock('librechat-data-provider', () => {
 });
 
 let mockIsPinned = true;
+let mockAutoServers: { enabled: boolean; setEnabled: jest.Mock } | undefined;
 const mockSetIsPinned = jest.fn();
 jest.mock('~/Providers', () => ({
   useBadgeRowContext: () => ({
+    autoServers: mockAutoServers,
     mcpServerManager: { isPinned: mockIsPinned, setIsPinned: mockSetIsPinned },
   }),
 }));
@@ -67,7 +69,7 @@ const SERVERS = Array.from({ length: 8 }, (_, i) => server(`server${i}`));
 function Harness({ entries }: { entries: PaletteEntry[] }) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const entry = useServersEntry(entries, () => setOpen(true));
+  const entry = useServersEntry(entries, open, () => setOpen(true));
   return (
     <>
       {entry != null && <ServersChip entry={entry} triggerRef={triggerRef} />}
@@ -84,15 +86,19 @@ function Harness({ entries }: { entries: PaletteEntry[] }) {
 /** Polls fast enough to observe a second status read within a test. */
 const STATUS_INTERVAL = 50;
 
+let client: QueryClient;
+
+const tree = (entries: PaletteEntry[]) => (
+  <RecoilRoot>
+    <QueryClientProvider client={client}>
+      <Harness entries={entries} />
+    </QueryClientProvider>
+  </RecoilRoot>
+);
+
 function renderHarness(entries: PaletteEntry[]) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <RecoilRoot>
-      <QueryClientProvider client={client}>
-        <Harness entries={entries} />
-      </QueryClientProvider>
-    </RecoilRoot>,
-  );
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(tree(entries));
 }
 
 const chip = () => screen.queryByTestId('composer-mcp-servers');
@@ -100,6 +106,7 @@ const chip = () => screen.queryByTestId('composer-mcp-servers');
 describe('MCP Servers chip', () => {
   beforeEach(() => {
     mockIsPinned = true;
+    mockAutoServers = undefined;
     mockSetIsPinned.mockClear();
     jest.restoreAllMocks();
     jest.spyOn(dataService, 'getStartupConfig').mockResolvedValue({
@@ -128,20 +135,87 @@ describe('MCP Servers chip', () => {
     expect(chip()).toBeNull();
   });
 
-  it('opens every server in the MCP Servers dialog, whose cards select them', async () => {
+  it('opens every server in the MCP Servers dialog, whose cards switch them', async () => {
     renderHarness(SERVERS);
 
     fireEvent.click(screen.getByRole('button', { name: OPEN_LABEL }));
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('com_ui_mcp_servers');
-    const cards = dialog.querySelectorAll('li > div > button[aria-pressed]');
-    expect(cards).toHaveLength(SERVERS.length);
+    expect(screen.getAllByRole('switch', { name: /server\d/ })).toHaveLength(SERVERS.length);
 
-    fireEvent.click(screen.getByRole('button', { name: /server7/ }));
+    fireEvent.click(screen.getByRole('switch', { name: /server7/ }));
     expect(SERVERS[7].onSelect).toHaveBeenCalledTimes(1);
 
     fireEvent.keyDown(dialog, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  describe('under a spec with mcpAuto', () => {
+    const automatic = (name: string): PaletteEntry => ({
+      ...server(name),
+      active: true,
+      automatic: true,
+    });
+
+    beforeEach(() => {
+      mockIsPinned = false;
+      mockAutoServers = { enabled: true, setEnabled: jest.fn() };
+    });
+
+    it('stays on the bar without a pin, counting the servers used automatically', () => {
+      renderHarness([automatic('a'), automatic('b'), { ...server('c'), active: true }]);
+      expect(chip()).toHaveTextContent('com_ui_mcp_auto_count:2');
+      /* It opens the list, so being on is drawn but not announced as a pressed toggle. */
+      const button = screen.getByRole('button', { name: 'com_ui_mcp_auto_count:2' });
+      expect(button).toHaveAttribute('data-lit');
+      expect(button).not.toHaveAttribute('aria-pressed');
+    });
+
+    it('says the mode is on while no server is connected yet', () => {
+      renderHarness(SERVERS);
+      expect(chip()).toHaveTextContent('com_ui_mcp_auto_on');
+    });
+
+    it('switches the mode from the dialog it opens', async () => {
+      renderHarness([automatic('a')]);
+      fireEvent.click(screen.getByRole('button', { name: 'com_ui_mcp_auto_count:1' }));
+      await screen.findByRole('dialog');
+      const toggle = screen.getByRole('switch', { name: 'com_ui_mcp_auto_mode' });
+      expect(toggle).toBeChecked();
+      expect(toggle).toHaveAccessibleDescription('com_ui_mcp_auto_description');
+      expect(screen.getByRole('switch', { name: /^a / })).toBeChecked();
+      fireEvent.click(toggle);
+      expect(mockAutoServers?.setEnabled).toHaveBeenCalledWith(false);
+    });
+
+    it('keeps the dialog open when the mode is switched off in it, then leaves the bar', async () => {
+      const setEnabled = jest.fn((enabled: boolean) => {
+        mockAutoServers = { enabled, setEnabled };
+      });
+      mockAutoServers = { enabled: true, setEnabled };
+      const entries = [automatic('a')];
+      const { rerender } = renderHarness(entries);
+      fireEvent.click(screen.getByRole('button', { name: 'com_ui_mcp_auto_count:1' }));
+      const dialog = await screen.findByRole('dialog');
+      fireEvent.click(screen.getByRole('switch', { name: 'com_ui_mcp_auto_mode' }));
+      rerender(tree([server('a')]));
+
+      expect(dialog).toBeInTheDocument();
+      expect(screen.getByRole('switch', { name: 'com_ui_mcp_auto_mode' })).not.toBeChecked();
+      fireEvent.keyDown(dialog, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(chip()).toBeNull();
+    });
+
+    it('leaves the bar to the pin once the mode is off', () => {
+      mockAutoServers = { enabled: false, setEnabled: jest.fn() };
+      const { unmount } = renderHarness(SERVERS);
+      expect(chip()).toBeNull();
+      unmount();
+      mockIsPinned = true;
+      renderHarness(SERVERS);
+      expect(chip()).toHaveTextContent('com_ui_mcp_servers');
+    });
   });
 
   it('polls server statuses only while the dialog is open', async () => {

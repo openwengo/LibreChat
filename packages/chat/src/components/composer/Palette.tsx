@@ -1,5 +1,6 @@
 import React, {
   memo,
+  useId,
   useRef,
   useMemo,
   useState,
@@ -14,6 +15,8 @@ import { X, Pin, Star, Plus, Check, Search, ChevronDown } from 'lucide-react';
 import {
   Button,
   cn,
+  Label,
+  Switch,
   FileUpload,
   IconButton,
   useLocalize,
@@ -27,6 +30,7 @@ import type {
   PaletteEntryView,
   PaletteListHandle,
   PalettePinView,
+  PaletteSwitchView,
   PaletteSection,
 } from '../../react/palette';
 import type { ExtendedFile } from '../../core/files';
@@ -120,12 +124,16 @@ type PaletteRow =
       label: string;
       showAll?: PaletteCatalogSection;
       pin?: PalettePinView;
+      mode?: PaletteSwitchView;
     }
   | { type: 'attach'; key: string; entry: PaletteAttachView }
   | { type: 'retry'; key: string; label: string; retry: () => void }
   | { type: 'more'; key: string; label: string }
   | { type: 'file'; key: string; file: TFile }
   | { type: 'entry'; key: string; entry: PaletteEntryView; isFavorite: boolean };
+
+const hasHeaderAction = (row: Extract<PaletteRow, { type: 'header' }>) =>
+  row.showAll != null || row.pin != null || row.mode != null;
 
 const isSelectable = (row: PaletteRow) => row.type !== 'header' || row.showAll != null;
 
@@ -163,7 +171,7 @@ function isTextTruncated(element: HTMLElement): boolean {
 
 function rowHeight(row: PaletteRow, wrapDescription = false): number {
   if (row.type === 'header') {
-    return row.showAll != null || row.pin != null ? HEADER_ACTION_HEIGHT : HEADER_HEIGHT;
+    return hasHeaderAction(row) ? HEADER_ACTION_HEIGHT : HEADER_HEIGHT;
   }
   if (
     row.type === 'entry' &&
@@ -176,6 +184,34 @@ function rowHeight(row: PaletteRow, wrapDescription = false): number {
     return ROW_HEIGHT_DESC;
   }
   return ROW_HEIGHT;
+}
+
+/** A section's mode, named in words and drawn as a switch: unlike a pin, it changes what the next
+ *  message uses, so it has to read as something that is on or off. The word is part of the target.
+ *  Its clicks stay here, like a row's: the composer box would take the focus off the open list. */
+function ModeCell({ label, description, on, onChange }: PaletteSwitchView) {
+  const id = useId();
+  const keep = (event: React.MouseEvent) => event.stopPropagation();
+  return (
+    <div role="gridcell" className="flex shrink-0 items-center gap-1.5 pe-1">
+      <Label
+        htmlFor={id}
+        variant={on ? 'default' : 'option'}
+        className="w-auto cursor-pointer text-xs whitespace-nowrap"
+        onClick={keep}
+      >
+        {label}
+      </Label>
+      <Switch
+        id={id}
+        size="sm"
+        aria-label={description}
+        checked={on}
+        onClick={keep}
+        onCheckedChange={onChange}
+      />
+    </div>
+  );
 }
 
 interface PinToggleProps {
@@ -337,6 +373,7 @@ function Palette({
     favoriteKeys,
     toggleFavorite,
     pins,
+    switches,
     attachEntries,
     fileInputRef,
     onFileChange,
@@ -610,11 +647,12 @@ function Palette({
     const pushSection = (section: PaletteSection) => {
       const list = buckets[section];
       const pin = pins[section];
-      /* A pinned section keeps its header while every row of it sits under
-         Favourites, since the header is the only place its pin is drawn. A
-         search that matches none of its own rows still drops it. */
-      const pinHeld = pin != null && query === '' && starred.has(section);
-      if (list.length === 0 && !pinHeld && !(section === 'skill' && retrySkills)) {
+      const mode = switches?.[section];
+      /* A section with a pin or a mode keeps its header while every row of it
+         sits under Favourites, since the header is the only place they are
+         drawn. A search that matches none of its own rows still drops it. */
+      const held = (pin != null || mode != null) && query === '' && starred.has(section);
+      if (list.length === 0 && !held && !(section === 'skill' && retrySkills)) {
         return;
       }
       /* Tools are a short fixed set; skills and servers run to hundreds, so
@@ -627,6 +665,7 @@ function Palette({
         label: localize(SECTION_LABEL[section]),
         showAll: capped ? section : undefined,
         pin,
+        mode,
       });
       const shown = capped ? list.slice(0, SECTION_LIMIT) : list;
       for (const entry of shown) {
@@ -673,6 +712,7 @@ function Palette({
     entries,
     favoriteKeys,
     pins,
+    switches,
     query,
     attachEntries,
     showAllAttach,
@@ -1039,11 +1079,12 @@ function Palette({
               role="columnheader"
               className={cn(
                 'text-text-secondary flex flex-1 px-2 text-xs font-medium tracking-wide uppercase',
-                row.showAll != null || row.pin != null ? 'items-center' : 'items-end pb-1',
+                hasHeaderAction(row) ? 'items-center' : 'items-end pb-1',
               )}
             >
               {row.label}
             </div>
+            {row.mode != null && <ModeCell {...row.mode} />}
             {/* Always shown, unlike a row's: a header has no hover of its own to
                 reveal it, and once its chip is unpinned this is the way back. */}
             {row.pin != null && (

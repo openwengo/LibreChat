@@ -58,6 +58,9 @@ const {
   RunGrantPolicyError,
   createToolCallElicitation,
   isHeadlessElicitationRun,
+  getUserMCPAuthMap,
+  createConnectedServerResolver,
+  createMCPStatusRuntimeContext,
 } = require('@librechat/api');
 const {
   Time,
@@ -78,7 +81,12 @@ const { getGraphApiToken } = require('./GraphTokenService');
 const { exchangeOboToken } = require('./OboTokenService');
 const { createOboTrustChecker } = require('./OboPolicyService');
 const { reinitMCPServer } = require('./Tools/mcp');
-const { getAppConfig, invalidateCachedTools } = require('./Config');
+const {
+  getAppConfig,
+  getMCPServerTools,
+  invalidateCachedTools,
+  getMCPToolsCacheGeneration,
+} = require('./Config');
 const { getLogStores } = require('~/cache');
 const {
   clearMCPAuthorizationFenceRetry,
@@ -1524,6 +1532,33 @@ async function getMCPUserConfigurationState(serverName, config, runtimeContext =
     : 'configured';
 }
 
+/** Built per check, so each readiness check reads the lookups current at that time. */
+const getStatusRuntimeDeps = () => ({
+  getUserMCPAuthMap,
+  findPluginAuthsByKeys: db.findPluginAuthsByKeys,
+  resolveAllowlists: (ctx) => getMCPServersRegistry().resolveAllowlists(ctx),
+});
+
+/** Resolves a model spec's `mcpAuto`; one instance, so its memory of unconnected servers is shared. */
+const getConnectedMCPServers = createConnectedServerResolver({
+  getMCPServerTools: (userId, serverName) => getMCPServerTools(userId, serverName),
+  getCatalogGeneration: (userId, serverName) => getMCPToolsCacheGeneration({ userId, serverName }),
+  createReadinessLookups: (user, servers) => {
+    const runtimeContext = createMCPStatusRuntimeContext(
+      user,
+      servers,
+      Object.keys(servers),
+      getStatusRuntimeDeps(),
+    );
+    return {
+      getConfigurationState: (serverName, config) =>
+        getMCPUserConfigurationState(serverName, config, runtimeContext),
+      hasAuthorization: (serverName, config) =>
+        hasDurableMCPAuthorization(user.id, serverName, config, runtimeContext),
+    };
+  },
+});
+
 function getServerConnectionStatus(
   userId,
   serverName,
@@ -1565,6 +1600,7 @@ module.exports = {
   resolveMcpConfigNames,
   resolveAllMcpConfigs,
   getAccessibleMCPServers,
+  getConnectedMCPServers,
   createOAuthStart,
   checkOAuthFlowStatus,
   getServerConnectionStatus,

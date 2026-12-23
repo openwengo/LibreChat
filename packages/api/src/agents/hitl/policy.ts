@@ -116,6 +116,15 @@ export function isHITLEnabled(
 }
 
 /**
+ * Whether some run on this endpoint can stop for an approval: every run under an enabled
+ * policy, or only those of an `mcpAuto` spec. For cleanup that has the endpoint's policy but
+ * not the run's.
+ */
+export function mayEndpointAskApproval(policy: TToolApprovalPolicy | undefined): boolean {
+  return policy?.enabled ?? policy?.mcpAuto != null;
+}
+
+/**
  * Whether the configured policy can structurally return `ask` for any tool.
  *
  * `bypass` and `dontAsk` are non-pausing fallbacks; only an explicit ask rule

@@ -101,6 +101,18 @@ export type TModelSpec = {
   deferLoading?: boolean | string[];
   artifacts?: string | boolean;
   mcpServers?: string[];
+  /**
+   * Equip the spec's ephemeral agent with every MCP server the user can use
+   * without being asked: a server that needs no per-user credentials, or one
+   * the user has already connected (signed in, or filled in its variables).
+   * `true` considers every server the chat picker offers; a list considers only
+   * the named ones. A server that would need the user is left out rather than
+   * prompted for, and the picker's selection and `mcpServers` still add to the
+   * result. The user can turn it off, or keep single servers out of it, from the
+   * chat's MCP menu. Pair it with `deferLoading` to keep the tools behind `tool_search`.
+   * Saved agents are unaffected: they list their own tools.
+   */
+  mcpAuto?: boolean | string[];
   skills?: boolean | string[];
   subagents?: ModelSpecSubagentsConfig;
 };
@@ -237,6 +249,7 @@ export const tModelSpecSchema = z.object({
   deferLoading: z.union([z.boolean(), z.array(z.string())]).optional(),
   artifacts: z.union([z.string(), z.boolean()]).optional(),
   mcpServers: z.array(z.string()).optional(),
+  mcpAuto: z.union([z.boolean(), z.array(z.string())]).optional(),
   skills: z.union([z.boolean(), z.array(z.string())]).optional(),
   subagents: modelSpecSubagentsSchema.optional(),
 });
@@ -284,6 +297,8 @@ export const SPEC_CAPABILITY_FIELDS: ReadonlyArray<
   ['memory', 'memory'],
   ['ask_user_question', 'askUserQuestion'],
   ['mcp', 'mcpServers'],
+  ['mcp_auto', 'mcpAuto'],
+  ['mcp_excluded', 'mcpAuto'],
   ['skills', 'skills'],
   ['artifacts', 'artifacts'],
   ['run_in_background', 'runInBackground'],

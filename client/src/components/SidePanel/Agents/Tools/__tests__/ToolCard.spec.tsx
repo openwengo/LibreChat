@@ -48,6 +48,21 @@ describe('ToolCard', () => {
     );
   });
 
+  test('a card that turns its item on and off is announced as a switch', () => {
+    const onToggle = jest.fn();
+    const { rerender } = render(
+      <ToolCard item={skill} selected={false} onToggle={onToggle} asSwitch />,
+    );
+    const card = screen.getByRole('switch', { name: /Reviewer/ });
+    expect(card).not.toBeChecked();
+    expect(card).not.toHaveAttribute('aria-pressed');
+    fireEvent.click(card);
+    expect(onToggle).toHaveBeenCalledWith(skill);
+
+    rerender(<ToolCard item={skill} selected onToggle={onToggle} asSwitch />);
+    expect(card).toBeChecked();
+  });
+
   test('renders a verified badge for built-ins', () => {
     const builtin: AgentItem = {
       kind: 'builtin',

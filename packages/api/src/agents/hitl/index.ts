@@ -1,5 +1,6 @@
 export * from './policy';
 export * from './allow';
+export * from './auto';
 export * from './admission';
 export * from './runtime';
 export * from './resume';

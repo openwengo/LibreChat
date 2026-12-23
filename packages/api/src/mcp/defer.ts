@@ -6,7 +6,7 @@ import {
 } from 'librechat-data-provider';
 import type { AgentToolOptions } from 'librechat-data-provider';
 import type { LCAvailableTools, ParsedServerConfig } from '~/mcp/types';
-import { canDeferOAuthSignIn, isMCPAllPlaceholder } from '~/mcp/utils';
+import { canDeferOAuthSignIn, isMCPAllPlaceholder, isUserSourced } from '~/mcp/utils';
 import { resolveToolOption } from '~/agents/selection';
 import { formatMCPServerTools } from '~/mcp/tools';
 
@@ -218,6 +218,7 @@ export function createMCPOAuthDeferral({
       serverName,
       serverConfig.oauthToolCatalog,
       serverConfig.toolFilter,
+      !isUserSourced(serverConfig),
     );
     if (!qualifies(serverName, serverConfig, catalog)) {
       return null;

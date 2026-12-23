@@ -1,4 +1,9 @@
-import { SCHEDULE_APPROVAL_REASON, SUBSCRIPTION_APPROVAL_REASON } from 'librechat-data-provider';
+import {
+  MCP_AUTO_LISTED_REASON,
+  SCHEDULE_APPROVAL_REASON,
+  MCP_AUTO_DESTRUCTIVE_REASON,
+  SUBSCRIPTION_APPROVAL_REASON,
+} from 'librechat-data-provider';
 import type { Agents } from 'librechat-data-provider';
 
 const MAX_PREVIEW_CHARS = 16 * 1024;
@@ -25,18 +30,23 @@ const CONTROL_CHARACTERS =
 
 /** Explanations the server sends as a code, keyed to the copy that says each in the reader's
  *  language. Any other description is the tool's own wording and is shown as sent. */
-const DESCRIPTION_KEYS = new Map<
-  string,
-  'com_ui_approval_schedule_owner' | 'com_ui_approval_subscription_owner'
->([
+type DescriptionKey =
+  | 'com_ui_approval_schedule_owner'
+  | 'com_ui_approval_subscription_owner'
+  | 'com_ui_approval_mcp_auto_destructive'
+  | 'com_ui_approval_mcp_auto_listed';
+
+const DESCRIPTION_KEYS = new Map<string, DescriptionKey>([
   [SCHEDULE_APPROVAL_REASON, 'com_ui_approval_schedule_owner'],
   [SUBSCRIPTION_APPROVAL_REASON, 'com_ui_approval_subscription_owner'],
+  [MCP_AUTO_DESTRUCTIVE_REASON, 'com_ui_approval_mcp_auto_destructive'],
+  [MCP_AUTO_LISTED_REASON, 'com_ui_approval_mcp_auto_listed'],
 ]);
 
 /** The translation key for a coded approval description, or `undefined` for one shown as sent. */
 export function approvalDescriptionKey(
   description: string | undefined,
-): 'com_ui_approval_schedule_owner' | 'com_ui_approval_subscription_owner' | undefined {
+): DescriptionKey | undefined {
   return description == null ? undefined : DESCRIPTION_KEYS.get(description);
 }
 

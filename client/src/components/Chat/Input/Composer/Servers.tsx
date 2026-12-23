@@ -18,9 +18,17 @@ const noop = () => {};
  * The MCP Servers quick control, pinned like the built-in tools: seeded once by
  * `interface.defaultPinnedTools` (`'mcp'` or a server name), then the user's own
  * choice. The palette lists only its first few servers, so this opens the full
- * list in one step. Null while unpinned or when there is no server to list.
+ * list in one step. While the spec's `mcpAuto` is on it stays on the bar whatever
+ * the pin says, counting the servers the next message uses without having been
+ * picked. It also stays while its dialog is `open`: switching `mcpAuto` off in
+ * there must not close it. Null otherwise while unpinned, and when there is no
+ * server to list.
  */
-export function useServersEntry(entries: PaletteEntry[], onOpen: () => void): PaletteEntry | null {
+export function useServersEntry(
+  entries: PaletteEntry[],
+  open: boolean,
+  onOpen: () => void,
+): PaletteEntry | null {
   const localize = useLocalize();
   const context = useBadgeRowContext();
   const manager = context?.mcpServerManager;
@@ -29,10 +37,16 @@ export function useServersEntry(entries: PaletteEntry[], onOpen: () => void): Pa
   /* MCP rows exist only when this endpoint takes tools, the role may use MCP
      and the chat menu offers a server, so they carry every gate at once. */
   const listable = useMemo(() => entries.some((entry) => entry.section === 'mcp'), [entries]);
-  const label = localize('com_ui_mcp_servers');
+  const auto = context?.autoServers?.enabled === true;
+  const count = useMemo(() => entries.filter((entry) => entry.automatic).length, [entries]);
+  let label = localize('com_ui_mcp_servers');
+  if (auto) {
+    label =
+      count > 0 ? localize('com_ui_mcp_auto_count', { 0: count }) : localize('com_ui_mcp_auto_on');
+  }
 
   return useMemo<PaletteEntry | null>(() => {
-    if (!listable || !isPinned || setIsPinned == null) {
+    if (!listable || (!isPinned && !auto && !open) || setIsPinned == null) {
       return null;
     }
     return {
@@ -42,13 +56,13 @@ export function useServersEntry(entries: PaletteEntry[], onOpen: () => void): Pa
       label,
       icon: <MCPIcon className="h-4 w-4" aria-hidden="true" />,
       section: 'mcp',
-      active: false,
-      pinned: true,
+      active: auto,
+      pinned: isPinned,
       favoritable: false,
       onSelect: onOpen,
       onPinChange: setIsPinned,
     };
-  }, [listable, isPinned, setIsPinned, label, onOpen]);
+  }, [listable, isPinned, setIsPinned, auto, open, label, onOpen]);
 }
 
 interface ServersChipProps {
@@ -64,7 +78,8 @@ export function ServersChip({ entry, triggerRef }: ServersChipProps) {
     <Tool
       label={entry.label}
       icon={entry.icon}
-      hint={localize('com_ui_mcp_choose_servers')}
+      hint={localize(entry.active ? 'com_ui_mcp_auto_hint' : 'com_ui_mcp_choose_servers')}
+      lit={entry.active}
       haspopup="dialog"
       buttonRef={triggerRef}
       onClick={entry.onSelect}

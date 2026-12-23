@@ -61,7 +61,7 @@ const toggle = (state: unknown, isPinned = false): ToggleFixture => ({
 
 interface ServerFixture {
   serverName: string;
-  config?: { title?: string; description?: string; iconPath?: string };
+  config?: { title?: string; description?: string; iconPath?: string; requiresOAuth?: boolean };
 }
 
 interface ToggleFixture {
@@ -559,6 +559,116 @@ describe('usePaletteEntries', () => {
       const listed = entries().result.current;
       expect(listed.find((item) => item.key === 'mcp:github')?.label).toBe('Github');
       expect(listed.find((item) => item.key === 'mcp:spotify')?.label).toBe('spotify');
+    });
+
+    describe('under a spec with mcpAuto', () => {
+      const autoContext = (
+        offered: true | string[],
+        { enabled = true, excluded = [] }: { enabled?: boolean; excluded?: string[] } = {},
+      ) => {
+        const context = fullContext();
+        const setExcluded = jest.fn();
+        context.autoServers = {
+          offered,
+          enabled,
+          excluded: new Set(excluded),
+          setEnabled: jest.fn(),
+          setExcluded,
+        };
+        context.mcpServerManager.selectableServers = [
+          { serverName: 'github', config: { requiresOAuth: true } },
+          { serverName: 'spotify', config: { requiresOAuth: true } },
+          { serverName: 'weather', config: {} },
+        ];
+        context.mcpServerManager.connectionStatus = {
+          github: { connectionState: 'connected' },
+          spotify: { connectionState: 'disconnected' },
+          weather: { connectionState: 'disconnected' },
+        };
+        context.mcpServerManager.initializeServer = jest.fn();
+        mockContext = context;
+        return { context, setExcluded };
+      };
+      const rowOf = (key: string) =>
+        entries().result.current.find((item) => item.key === `mcp:${key}`);
+      const select = (key: string) => {
+        const row = rowOf(key);
+        act(() => row?.onSelect());
+      };
+      const used = { label: 'com_ui_mcp_auto', tone: 'bg-status-success' };
+
+      it('turns on a connected server, or one that needs nothing, and says why', () => {
+        autoContext(true);
+        for (const name of ['github', 'weather']) {
+          expect(rowOf(name)).toMatchObject({ active: true, automatic: true, status: used });
+        }
+        expect(rowOf('spotify')).toMatchObject({ active: false, automatic: false });
+        expect(rowOf('spotify')?.status).not.toEqual(used);
+      });
+
+      it('tells a server the user picked from an automatic one, while it is ready', () => {
+        const picked = { label: 'com_ui_mcp_auto_picked', tone: 'bg-status-success' };
+        const { context } = autoContext(['weather']);
+        context.mcpServerManager.mcpValues = ['weather', 'github', 'spotify'];
+        for (const name of ['weather', 'github']) {
+          expect(rowOf(name)).toMatchObject({ active: true, automatic: false, status: picked });
+        }
+        /* Not connected: what it needs matters more than who picked it. */
+        expect(rowOf('spotify')?.status?.label).toBe('com_nav_mcp_status_disconnected');
+      });
+
+      it('keeps the usual row of a server the spec leaves out', () => {
+        autoContext(['weather']);
+        expect(rowOf('github')).toMatchObject({ active: false, automatic: false });
+        expect(rowOf('github')?.status?.label).toBe('com_nav_mcp_status_connected');
+      });
+
+      it('turns an automatic server off by keeping it out, without touching the selection', () => {
+        const { context, setExcluded } = autoContext(true);
+        select('github');
+        expect(setExcluded).toHaveBeenCalledWith('github', true);
+        expect(context.mcpServerManager.toggleServerSelection).not.toHaveBeenCalled();
+      });
+
+      it('shows a server kept out as off, and puts it back rather than picking it', () => {
+        const { context, setExcluded } = autoContext(true, { excluded: ['github'] });
+        expect(rowOf('github')).toMatchObject({
+          active: false,
+          automatic: false,
+          status: { label: 'com_ui_mcp_auto_excluded', tone: 'bg-status-neutral' },
+        });
+        select('github');
+        expect(setExcluded).toHaveBeenCalledWith('github', false);
+        expect(context.mcpServerManager.toggleServerSelection).not.toHaveBeenCalled();
+      });
+
+      it('turns a picked server off for good, or the automatic set would bring it back', () => {
+        const { context, setExcluded } = autoContext(true);
+        context.mcpServerManager.mcpValues = ['github'];
+        select('github');
+        expect(context.mcpServerManager.toggleServerSelection).toHaveBeenCalledWith('github');
+        expect(setExcluded).toHaveBeenCalledWith('github', true);
+      });
+
+      it('connects a server that needs the user, letting it back in when it was kept out', () => {
+        const { context, setExcluded } = autoContext(true, { excluded: ['spotify'] });
+        select('spotify');
+        expect(setExcluded).toHaveBeenCalledWith('spotify', false);
+        expect(context.mcpServerManager.initializeServer).toHaveBeenCalledWith('spotify');
+      });
+
+      it('goes back to plain picks once the user turns it off', () => {
+        const { context, setExcluded } = autoContext(true, {
+          enabled: false,
+          excluded: ['github'],
+        });
+        expect(rowOf('weather')).toMatchObject({ active: false, automatic: false });
+        context.mcpServerManager.mcpValues = ['github'];
+        expect(rowOf('github')?.status?.label).toBe('com_nav_mcp_status_connected');
+        select('github');
+        expect(context.mcpServerManager.toggleServerSelection).toHaveBeenCalledWith('github');
+        expect(setExcluded).not.toHaveBeenCalled();
+      });
     });
 
     it('toggles a server by its own name, not by its title', () => {

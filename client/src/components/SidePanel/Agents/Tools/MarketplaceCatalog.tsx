@@ -25,6 +25,8 @@ interface MarketplaceCatalogProps {
   ariaLabel?: string;
   /** Live state per item, such as an MCP server's connection. */
   statusFor?: (item: AgentItem) => ItemStatus | undefined;
+  /** Each card is an on/off switch, rather than a pick for the selection. */
+  asSwitches?: boolean;
 }
 
 const SKELETON_COUNT = 3;
@@ -64,6 +66,7 @@ export default function MarketplaceCatalog({
   emptyKey,
   ariaLabel,
   statusFor,
+  asSwitches = false,
 }: MarketplaceCatalogProps) {
   const localize = useLocalize();
   const showSkeletons = isLoadingSkills && skillsInView;
@@ -95,6 +98,7 @@ export default function MarketplaceCatalog({
             isFavorited={favoriteKeys?.has(itemKey(item)) ?? false}
             onToggleFavorite={onToggleFavorite}
             status={statusFor?.(item)}
+            asSwitch={asSwitches}
           />
         </li>
       ))}

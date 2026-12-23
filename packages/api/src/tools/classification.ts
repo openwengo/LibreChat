@@ -1,4 +1,6 @@
 import {
+  getToolEffect,
+  bindToolEffect,
   bindToolApproval,
   getToolApprovalBinding,
   getToolApprovalName,
@@ -177,6 +179,7 @@ export function buildToolRegistryFromAgentOptions(
       getToolReviewAuthority(tool),
       getToolApprovalAuthKind(tool),
     );
+    bindToolEffect(toolDef, getToolEffect(tool));
     registry.set(name, toolDef);
   }
 
@@ -219,6 +222,7 @@ export function extractMCPToolDefinition(tool: MCPToolInstance): ToolDefinition 
     getToolReviewAuthority(tool),
     getToolApprovalAuthKind(tool),
   );
+  bindToolEffect(def, getToolEffect(tool));
   if (tool.mcpJsonSchema) {
     def.parameters = tool.mcpJsonSchema;
   }
@@ -291,13 +295,16 @@ function buildToolRegistry(
     registry.set(
       toolDef.name,
       bindToolApproval(
-        {
-          name: toolDef.name,
-          description: toolDef.description,
-          parameters: toolDef.parameters,
-          serverName: toolDef.serverName,
-          toolType: 'mcp',
-        },
+        bindToolEffect(
+          {
+            name: toolDef.name,
+            description: toolDef.description,
+            parameters: toolDef.parameters,
+            serverName: toolDef.serverName,
+            toolType: 'mcp',
+          },
+          getToolEffect(toolDef),
+        ),
         getToolApprovalBinding(toolDef),
         getToolApprovalName(toolDef),
         getToolApprovalIdentity(toolDef),

@@ -19,9 +19,11 @@ import type {
 } from 'librechat-data-provider';
 import type { AppConfig } from '@librechat/data-schemas';
 import type { MCPClientCapabilityProfile } from '~/mcp/capabilities';
+import type { ConnectedServerResolver } from '~/mcp/connected';
 import type { PrimaryAgentRequest } from './authorized';
 import type { ParsedServerConfig } from '~/mcp/types';
 import {
+  resolveAutoSelection,
   resolveEphemeralTools,
   resolveEphemeralMCPServers,
   publishEphemeralMCPServers,
@@ -55,6 +57,8 @@ export interface LoadAgentDeps {
     userId: string,
     role?: string,
   ) => Promise<Record<string, ParsedServerConfig>>;
+  /** Resolves a spec's `mcpAuto`. Omitted, `mcpAuto` adds no server. */
+  getConnectedMCPServers?: ConnectedServerResolver;
 }
 
 export interface LoadAgentParams {
@@ -99,9 +103,13 @@ export async function loadEphemeralAgent(
     await resolveEphemeralMCPServers({
       selected: ephemeralAgent?.mcp,
       specServers: modelSpec?.mcpServers,
+      auto: modelSpec?.mcpAuto,
+      toggles: ephemeralAgent,
+      user: req.user,
       userId,
       role: req.user?.role,
       getAccessibleMCPServers: deps.getAccessibleMCPServers,
+      getConnectedMCPServers: deps.getConnectedMCPServers,
     }),
   );
   /** Publish the servers this request will actually use back onto the body. The
@@ -194,6 +202,9 @@ export async function loadEphemeralAgent(
   }
   if (modelSpec?.subagents) {
     result.subagents = modelSpec.subagents;
+  }
+  if (resolveAutoSelection(modelSpec?.mcpAuto, ephemeralAgent) != null) {
+    result.mcp_auto = true;
   }
   if (modelSpec && Object.prototype.hasOwnProperty.call(modelSpec, 'skills')) {
     const skillsEnabled = resolveSpecSkillsEnabled(ephemeralAgent?.skills, modelSpec.skills);
