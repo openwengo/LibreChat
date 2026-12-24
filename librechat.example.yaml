@@ -973,6 +973,10 @@ actions:
 #     # calling the server. Helps when models pad unused optional fields with "" and the server
 #     # rejects empty values. Defaults to false (pass-through).
 #     # omitEmptyOptionalArgs: false
+#     # (optional) Whether a model spec with `mcpAuto: true` may use this server without the user
+#     # picking it. `false` leaves it to the user, who can still pick it in chat. A spec that names
+#     # the server in its own `mcpAuto` list uses it all the same. Defaults to true.
+#     # mcpAuto: false
 #   coordinated-oauth:
 #     type: streamable-http
 #     url: https://mcp.example.com/mcp

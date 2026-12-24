@@ -28,17 +28,19 @@ import {
 import type { TSkillSummary, TToolFavoriteType } from 'librechat-data-provider';
 import type { PaletteEntryView } from '@librechat/chat/react';
 import {
+  getStatusColor,
+  isOpenMCPServer,
+  getMCPControlState,
+  getMCPStatusLabelKey,
+  isMCPServerAutomatic,
+} from '~/components/MCP/mcpServerUtils';
+import {
   useHasAccess,
   useAuthContext,
   useHasMemoryAccess,
   useAgentCapabilities,
   useSkillActiveState,
 } from '~/hooks';
-import {
-  getStatusColor,
-  getMCPStatusLabelKey,
-  isMCPServerAutomatic,
-} from '~/components/MCP/mcpServerUtils';
 import { filterSkillsForPopover } from '~/components/Chat/Input/SkillsCommand';
 import { useAgentsMapContext, useBadgeRowContext } from '~/Providers';
 import { useSkillsInfiniteQuery } from '~/data-provider';
@@ -532,6 +534,19 @@ export default function usePaletteEntries({
         const excluded =
           autoServers?.enabled === true && autoServers.excluded.has(server.serverName);
         const automatic = eligible && !picked && !excluded;
+        /* An open server connects when a message uses it, so it is ready before
+           that too, unless its connection failed or is being made. */
+        const connection = getMCPControlState(
+          connectionStatus?.[server.serverName],
+          connectionViews?.[server.serverName],
+        );
+        const ready =
+          canUse ||
+          (autoServers?.enabled === true &&
+            isOpenMCPServer(server.config) &&
+            connection !== 'error' &&
+            connection !== 'connecting' &&
+            isInitializing?.(server.serverName) !== true);
         /* A row for a server that is not ready routes through the manager
            instead of blindly selecting: credentials first when the server wants
            custom variables, otherwise a reinitialize, which runs the OAuth
@@ -602,9 +617,10 @@ export default function usePaletteEntries({
         };
         /* Under `mcpAuto` a server that is ready says who turned it on or off
            instead of its connection state: a picked one stays when the mode is
-           switched off, an automatic one goes. */
+           switched off, an automatic one goes, and one the mode leaves alone
+           waits to be picked. */
         const getChoice = (): PaletteEntryView['status'] => {
-          if (picked && autoServers?.enabled === true && (eligible || canUse)) {
+          if (picked && autoServers?.enabled === true && (eligible || ready)) {
             return { label: localize('com_ui_mcp_auto_picked'), tone: 'bg-status-success' };
           }
           if (automatic) {
@@ -612,6 +628,9 @@ export default function usePaletteEntries({
           }
           if (eligible && !picked) {
             return { label: localize('com_ui_mcp_auto_excluded'), tone: 'bg-status-neutral' };
+          }
+          if (ready && autoServers?.enabled === true) {
+            return { label: localize('com_ui_mcp_auto_manual'), tone: 'bg-status-neutral' };
           }
           return undefined;
         };

@@ -326,6 +326,14 @@ const BaseOptionsSchema = z.object({
    */
   chatMenu: z.boolean().optional(),
   /**
+   * Whether a model spec with `mcpAuto: true` may bring the server in by itself.
+   *
+   * `false` leaves it to the user, who can still pick it in chat. A spec that
+   * names the server in its own `mcpAuto` list brings it in all the same: that
+   * is the operator's choice, as with `chatMenu`. Default: `true`.
+   */
+  mcpAuto: z.boolean().optional(),
+  /**
    * Optional filtering of the tools this server exposes to the model, used to
    * reduce context-window consumption from large tool sets. `include` (allowlist)
    * is applied first, then `exclude` (blocklist). Each entry is an exact tool
@@ -641,6 +649,7 @@ const omitServerManagedFields = <T extends z.ZodObject<z.ZodRawShape>>(schema: T
     oauthRefreshCoordination: true,
     oauthPersistenceWaitTimeout: true,
     chatMenu: true,
+    mcpAuto: true,
     serverInstructions: true,
     requiresOAuth: true,
     oauthPrompt: true,

@@ -63,7 +63,7 @@ export interface ConnectedServerDeps {
 
 export interface ConnectedServerQuery {
   user: ConnectedUser;
-  /** `true` for every server the chat picker offers, or the names to consider. */
+  /** `true` for every server that may come in by itself, or the names to consider. */
   selection: true | readonly string[];
   /** The servers this user can reach, with the registry's tier precedence applied. */
   accessible: Record<string, ParsedServerConfig>;
@@ -78,13 +78,16 @@ function needsUser(config: ParsedServerConfig): boolean {
 }
 
 /**
- * The candidates of a query. `true` takes what the chat picker offers; a list is
- * the operator's choice, as a spec's `mcpServers` is, so a server the picker
- * hides still counts when it is named.
+ * The candidates of a query. `true` takes what the chat picker offers, except a
+ * server whose own `mcpAuto: false` leaves it to the user to pick. A list is the
+ * operator's choice, as a spec's `mcpServers` is, so either kind still counts
+ * when it is named.
  */
 function candidates({ selection, accessible }: ConnectedServerQuery): string[] {
   if (selection === true) {
-    return Object.keys(accessible).filter((name) => isChatSelectableMCPServer(accessible[name]));
+    return Object.keys(accessible).filter(
+      (name) => accessible[name].mcpAuto !== false && isChatSelectableMCPServer(accessible[name]),
+    );
   }
   return [...new Set(selection)].filter((name) => accessible[name] != null);
 }

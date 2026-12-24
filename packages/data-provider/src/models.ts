@@ -105,8 +105,8 @@ export type TModelSpec = {
    * Equip the spec's ephemeral agent with every MCP server the user can use
    * without being asked: a server that needs no per-user credentials, or one
    * the user has already connected (signed in, or filled in its variables).
-   * `true` considers every server the chat picker offers; a list considers only
-   * the named ones. A server that would need the user is left out rather than
+   * `true` considers every server the chat picker offers, except one with its own
+   * `mcpAuto: false`; a list considers only the named ones. A server that would need the user is left out rather than
    * prompted for, and the picker's selection and `mcpServers` still add to the
    * result. The user can turn it off, or keep single servers out of it, from the
    * chat's MCP menu. Pair it with `deferLoading` to keep the tools behind `tool_search`.

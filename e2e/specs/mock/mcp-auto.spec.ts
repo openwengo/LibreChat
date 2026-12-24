@@ -16,6 +16,17 @@ const autoSwitch = (page: Page) =>
 const finished = (page: Page, label: string) =>
   messagesView(page).getByText(new RegExp(`^E2E steer tool reply done ${label}`));
 
+/** `true` instead of the spec's one name, so more servers than `e2e-memory` qualify. */
+const considerEveryServer = (page: Page) =>
+  page.route('**/api/config', async (route) => {
+    const response = await route.fetch();
+    const config = await response.json();
+    for (const spec of config.modelSpecs?.list ?? []) {
+      spec.mcpAuto = spec.name === 'e2e-mcp-auto' ? true : spec.mcpAuto;
+    }
+    await route.fulfill({ response, json: config });
+  });
+
 const toggles = (response: Response) =>
   (response.request().postDataJSON() as { ephemeralAgent?: Record<string, unknown> })
     .ephemeralAgent;
@@ -49,15 +60,7 @@ test.describe('MCP servers used automatically', () => {
 
   test('tells a server the user turned on from the automatic ones', async ({ page }) => {
     test.setTimeout(90000);
-    /** `true` instead of the spec's one name, so more servers than the picked one qualify. */
-    await page.route('**/api/config', async (route) => {
-      const response = await route.fetch();
-      const config = await response.json();
-      for (const spec of config.modelSpecs?.list ?? []) {
-        spec.mcpAuto = spec.name === 'e2e-mcp-auto' ? true : spec.mcpAuto;
-      }
-      await route.fulfill({ response, json: config });
-    });
+    await considerEveryServer(page);
     await page.goto(SPEC_PATH, { timeout: 10000 });
     await autoChip(page).click({ timeout: 20000 });
     const dialog = page.getByRole('dialog', { name: 'MCP Servers', exact: true });
@@ -85,6 +88,30 @@ test.describe('MCP servers used automatically', () => {
     await expect(dialog).toBeHidden();
     await expect(autoChip(page)).toHaveCount(0);
     await expect(page.getByRole('textbox', { name: 'Message input' })).toBeFocused();
+  });
+
+  test('leaves a server with `mcpAuto: false` to the user', async ({ page }) => {
+    test.setTimeout(90000);
+    await considerEveryServer(page);
+    await page.route('**/api/mcp/servers', async (route) => {
+      const response = await route.fetch();
+      const servers = await response.json();
+      servers['e2e-memory'].mcpAuto = false;
+      await route.fulfill({ response, json: servers });
+    });
+    await page.goto(SPEC_PATH, { timeout: 10000 });
+    await autoChip(page).click({ timeout: 20000 });
+    const dialog = page.getByRole('dialog', { name: 'MCP Servers', exact: true });
+    const card = dialog.getByRole('switch', { name: /^E2E Memory/ });
+    await expect(card).not.toBeChecked();
+    await expect(card).toContainText('Not automatic');
+
+    await card.click();
+    await expect(card).toBeChecked();
+    await expect(card).toContainText('Selected by you');
+    await card.click();
+    await expect(card).not.toBeChecked();
+    await expect(card).toContainText('Not automatic');
   });
 
   test('leaves the servers out once switched off, also after a reload', async ({ page }) => {

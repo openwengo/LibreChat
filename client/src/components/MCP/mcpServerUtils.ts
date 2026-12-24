@@ -235,26 +235,29 @@ export function isTextTruncated(element: HTMLElement): boolean {
   return element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight;
 }
 
+/** Whether the server needs nothing from the user: it neither signs in nor takes variables. */
+export function isOpenMCPServer(
+  config: Pick<MCPOptions, 'requiresOAuth' | 'oauth' | 'customUserVars'>,
+): boolean {
+  const signsIn =
+    config.requiresOAuth !== false && (config.requiresOAuth === true || config.oauth != null);
+  return !signsIn && Object.keys(config.customUserVars ?? {}).length === 0;
+}
+
 /**
  * Whether a model spec's `mcpAuto` brings the server into the turn by itself:
- * the spec considers it, and it needs nothing more from the user. Mirrors the
- * server's rule with what the client knows: a usable connection, or a server
- * that neither signs in nor takes variables.
+ * the spec considers it, and it needs nothing more from the user. A server's own
+ * `mcpAuto: false` keeps it out unless the spec names it. Mirrors the server's
+ * rule with what the client knows: a usable connection, or an open server.
  */
 export function isMCPServerAutomatic(
   mcpAuto: TModelSpec['mcpAuto'],
   serverName: string,
-  config: Pick<MCPOptions, 'requiresOAuth' | 'oauth' | 'customUserVars'>,
+  config: Pick<MCPOptions, 'mcpAuto' | 'requiresOAuth' | 'oauth' | 'customUserVars'>,
   canUse: boolean,
 ): boolean {
-  const considered = mcpAuto === true || (Array.isArray(mcpAuto) && mcpAuto.includes(serverName));
-  if (!considered) {
-    return false;
-  }
-  if (canUse) {
-    return true;
-  }
-  const signsIn =
-    config.requiresOAuth !== false && (config.requiresOAuth === true || config.oauth != null);
-  return !signsIn && Object.keys(config.customUserVars ?? {}).length === 0;
+  const considered = Array.isArray(mcpAuto)
+    ? mcpAuto.includes(serverName)
+    : mcpAuto === true && config.mcpAuto !== false;
+  return considered && (canUse || isOpenMCPServer(config));
 }

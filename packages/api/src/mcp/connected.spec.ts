@@ -197,6 +197,21 @@ describe('createConnectedServerResolver', () => {
     await expect(resolve({ user, selection: true, accessible })).resolves.toEqual(['shared']);
   });
 
+  it('leaves a server with `mcpAuto: false` to the user unless the spec names it', async () => {
+    const { resolve } = setup({ cached: ['gmail'] });
+    const accessible = {
+      shared: server({ mcpAuto: true }),
+      iframe: server({ mcpAuto: false }),
+      gmail: oauth({ mcpAuto: false }),
+    };
+
+    await expect(resolve({ user, selection: true, accessible })).resolves.toEqual(['shared']);
+    await expect(resolve({ user, selection: ['iframe', 'gmail'], accessible })).resolves.toEqual([
+      'iframe',
+      'gmail',
+    ]);
+  });
+
   it('considers a named server the picker hides, and ignores names the user cannot reach', async () => {
     const { resolve } = setup();
     const accessible = { shared: server(), hidden: server({ chatMenu: false }) };

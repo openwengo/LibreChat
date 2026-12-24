@@ -61,7 +61,13 @@ const toggle = (state: unknown, isPinned = false): ToggleFixture => ({
 
 interface ServerFixture {
   serverName: string;
-  config?: { title?: string; description?: string; iconPath?: string; requiresOAuth?: boolean };
+  config?: {
+    title?: string;
+    description?: string;
+    iconPath?: string;
+    requiresOAuth?: boolean;
+    mcpAuto?: boolean;
+  };
 }
 
 interface ToggleFixture {
@@ -617,10 +623,54 @@ describe('usePaletteEntries', () => {
         expect(rowOf('spotify')?.status?.label).toBe('com_nav_mcp_status_disconnected');
       });
 
-      it('keeps the usual row of a server the spec leaves out', () => {
+      it('says a ready server the mode leaves alone is not automatic', () => {
+        const manual = { label: 'com_ui_mcp_auto_manual', tone: 'bg-status-neutral' };
         autoContext(['weather']);
-        expect(rowOf('github')).toMatchObject({ active: false, automatic: false });
-        expect(rowOf('github')?.status?.label).toBe('com_nav_mcp_status_connected');
+        expect(rowOf('github')).toMatchObject({ active: false, automatic: false, status: manual });
+        /* Not connected: what it needs matters more. */
+        expect(rowOf('spotify')?.status?.label).toBe('com_nav_mcp_status_disconnected');
+      });
+
+      it('says so of an open server before it connects, unless that failed or is under way', () => {
+        const { context } = autoContext(['github']);
+        const status = (connectionState?: string) => {
+          context.mcpServerManager.connectionStatus = connectionState
+            ? { weather: { connectionState } }
+            : {};
+          return rowOf('weather')?.status?.label;
+        };
+        expect(status()).toBe('com_ui_mcp_auto_manual');
+        expect(status('disconnected')).toBe('com_ui_mcp_auto_manual');
+        expect(status('error')).toBe('com_nav_mcp_status_error');
+        expect(status('connecting')).toBe('com_ui_connecting');
+
+        context.mcpServerManager.mcpValues = ['weather'];
+        expect(status()).toBe('com_ui_mcp_auto_picked');
+        expect(status('error')).toBe('com_nav_mcp_status_error');
+      });
+
+      it('picks and unpicks a server with `mcpAuto: false`, without keeping it out', () => {
+        const { context, setExcluded } = autoContext(true);
+        context.mcpServerManager.selectableServers = [
+          { serverName: 'github', config: { requiresOAuth: true, mcpAuto: false } },
+        ];
+        expect(rowOf('github')).toMatchObject({
+          active: false,
+          automatic: false,
+          status: { label: 'com_ui_mcp_auto_manual' },
+        });
+        select('github');
+        expect(context.mcpServerManager.toggleServerSelection).toHaveBeenCalledWith('github');
+
+        context.mcpServerManager.mcpValues = ['github'];
+        expect(rowOf('github')).toMatchObject({
+          active: true,
+          automatic: false,
+          status: { label: 'com_ui_mcp_auto_picked' },
+        });
+        select('github');
+        expect(context.mcpServerManager.toggleServerSelection).toHaveBeenCalledTimes(2);
+        expect(setExcluded).not.toHaveBeenCalled();
       });
 
       it('turns an automatic server off by keeping it out, without touching the selection', () => {

@@ -252,6 +252,12 @@ describe('isMCPServerAutomatic', () => {
     expect(isMCPServerAutomatic(true, 'crm', vars, false)).toBe(false);
   });
 
+  it('leaves a server with `mcpAuto: false` to the user unless the spec names it', () => {
+    expect(isMCPServerAutomatic(true, 'iframe', { mcpAuto: false }, true)).toBe(false);
+    expect(isMCPServerAutomatic(['iframe'], 'iframe', { mcpAuto: false }, true)).toBe(true);
+    expect(isMCPServerAutomatic(true, 'iframe', { mcpAuto: true }, true)).toBe(true);
+  });
+
   it('leaves a server the spec does not consider', () => {
     expect(isMCPServerAutomatic(undefined, 'gmail', oauth, true)).toBe(false);
     expect(isMCPServerAutomatic(false, 'gmail', oauth, true)).toBe(false);
